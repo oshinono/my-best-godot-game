@@ -25,6 +25,7 @@ const SAVE_DELAY := 1.5
 var data: Dictionary = {}
 
 var _loaded := false
+var _write_blocked := false
 var _timer: Timer
 ## Провайдеры состояния сцены: Callable() -> Dictionary.
 var _providers: Array[Callable] = []
@@ -34,6 +35,9 @@ var _suspended := 0
 
 func _ready() -> void:
 	ensure_loaded()
+	var saved_locale := String(get_value("locale", ""))
+	if not saved_locale.is_empty():
+		TranslationServer.set_locale(saved_locale)
 	_timer = Timer.new()
 	_timer.one_shot = true
 	_timer.wait_time = SAVE_DELAY
@@ -60,28 +64,28 @@ func ensure_loaded() -> void:
 
 func load_game() -> Dictionary:
 	_loaded = true
-	var parsed = _read_json(SAVE_PATH)
-	if not (parsed is Dictionary):
-		# Основной файл повреждён или отсутствует — пробуем резервную копию.
-		parsed = _read_json(BACKUP_PATH)
-		if parsed is Dictionary:
-			push_warning("SaveManager: основной сейв повреждён, загружена резервная копия")
-			_restore_backup_to_main()
-		else:
-			# Последний шанс: недописанный tmp от прерванной записи.
-			parsed = _read_json(TMP_PATH)
-			if parsed is Dictionary:
-				push_warning("SaveManager: остался незавершённый save.tmp, читаю его")
+	var main = _read_json(SAVE_PATH)
+	var backup = _read_json(BACKUP_PATH)
+	_write_blocked = _future(main) or _future(backup)
+	var parsed = main if _valid(main) else backup if _valid(backup) else null
+	if parsed == null and (FileAccess.file_exists(SAVE_PATH) or FileAccess.file_exists(BACKUP_PATH)):
+		_write_blocked = true
+	if _write_blocked:
+		push_warning("SaveManager: несовместимый или нечитаемый сейв; запись отключена")
+	# save.tmp — незавершённая транзакция, не источник прогресса.
 	data = _migrate(parsed) if parsed is Dictionary else _default_data()
+	if parsed != null and parsed == backup and not _valid(main):
+		push_warning("SaveManager: загружена резервная копия; покупки отключены")
+		# ponytail: backup может не знать последнюю выдачу; восстановление покупок требует серверного журнала.
+		data["iap_recovery_blocked"] = true
 	loaded.emit(data)
 	return data
-
 
 # --- Отложенная запись ---------------------------------------------------------
 
 ## Запросить сохранение: файл запишется через SAVE_DELAY (один раз на серию).
 func request_save() -> void:
-	if _suspended > 0 or _timer == null or not _timer.is_inside_tree():
+	if _write_blocked or _suspended > 0 or _timer == null or not _timer.is_inside_tree():
 		return
 	if _timer.is_stopped():
 		_timer.start()
@@ -89,20 +93,32 @@ func request_save() -> void:
 
 ## Записать сейв прямо сейчас (таймер, сворачивание, покупки за деньги):
 ## опросить провайдеров сцены и сохранить.
-func flush() -> void:
-	if _timer != null:
-		_timer.stop()
-	if _suspended > 0:
-		return
+func can_write() -> bool:
+	return not _write_blocked and _suspended == 0
+
+func flush() -> bool:
+	return commit({})
+
+## Транзакция: сначала диск, затем RAM и сигналы.
+func commit(changes: Dictionary) -> bool:
+	if _write_blocked or _suspended > 0:
+		return false
+	var next := snapshot()
 	for provider in _providers.duplicate():
 		if not provider.is_valid():
 			_providers.erase(provider)
 			continue
 		var state = provider.call()
 		if state is Dictionary:
-			data.merge(state, true)
-	save_game()
-
+			next.merge(state, true)
+	next.merge(changes, true)
+	if not _write(next):
+		return false
+	if _timer != null:
+		_timer.stop()
+	data = next
+	saved.emit()
+	return true
 
 ## Сцена отдаёт своё состояние (поле, заказы) перед каждой записью.
 func register_provider(provider: Callable) -> void:
@@ -134,50 +150,26 @@ func restore_snapshot(copy: Dictionary) -> void:
 	reset_done.emit()
 
 
-func save_game() -> void:
-	data["version"] = SAVE_VERSION
-	data["saved_at"] = Time.get_unix_time_from_system()
-
-	var text := JSON.stringify(data, "  ")
+func _write(next: Dictionary) -> bool:
+	next["version"] = SAVE_VERSION
+	next["saved_at"] = Time.get_unix_time_from_system()
+	var dir := DirAccess.open("user://")
 	var f := FileAccess.open(TMP_PATH, FileAccess.WRITE)
-	if f == null:
-		push_error("SaveManager: не удалось записать %s" % TMP_PATH)
-		return
-	f.store_string(text)
+	if dir == null or f == null:
+		return false
+	var stored := f.store_string(JSON.stringify(next, "  "))
 	f.flush()
+	var error := f.get_error()
 	f.close()
-
-	var dir := DirAccess.open("user://")
-	if dir == null:
-		push_error("SaveManager: не удалось открыть user:// для атомарной записи")
-		return
-
-	# Старый сейв не удаляем сразу: он станет резервной копией.
-	if dir.file_exists("save.json"):
-		if dir.file_exists("save.bak"):
-			dir.remove("save.bak")
-		if dir.rename("save.json", "save.bak") != OK:
-			push_warning("SaveManager: не удалось создать резервную копию")
-
-	if dir.rename("save.tmp", "save.json") != OK:
-		push_error("SaveManager: не удалось заменить сейв; пробую восстановить резерв")
-		if dir.file_exists("save.bak"):
-			dir.rename("save.bak", "save.json")
-		return
-	saved.emit()
-
-
-## Восстановить основной сейв из backup, чтобы следующий save_game не затёр
-## хорошую копию испорченным файлом.
-func _restore_backup_to_main() -> void:
-	var dir := DirAccess.open("user://")
-	if dir == null:
-		return
-	if dir.file_exists("save.json"):
-		dir.remove("save.json")
-	if dir.copy("save.bak", "save.json") != OK:
-		push_warning("SaveManager: не удалось восстановить save.json из backup")
-
+	if not stored or error != OK or not _valid(_read_json(TMP_PATH)):
+		return false
+	# Не затирать рабочий backup повреждённым основным файлом.
+	if _valid(_read_json(SAVE_PATH)):
+		if dir.copy(SAVE_PATH, "user://save.bak.tmp") != OK or not _valid(_read_json("user://save.bak.tmp")):
+			return false
+		if dir.rename("save.bak.tmp", "save.bak") != OK:
+			return false
+	return dir.rename("save.tmp", "save.json") == OK
 
 func get_value(key: String, default_value: Variant = null) -> Variant:
 	return data.get(key, default_value)
@@ -197,14 +189,23 @@ func erase_value(key: String) -> void:
 
 ## Сброс прогресса: провайдеров сцены не опрашиваем — старое поле не должно
 ## попасть в свежий сейв (сцена перезагружается следом).
-func reset() -> void:
+func reset() -> bool:
+	if not Config.is_dev_mode() or _write_blocked or _suspended > 0:
+		return false
+	var next := _default_data()
+	# Сброс прогресса не превращает оплаченные транзакции в новые.
+	for key in ["iap_transactions", "iap_owned", "iap_recovery_blocked", "iap_first_bonus"]:
+		if data.has(key):
+			next[key] = data[key]
+	if not _write(next):
+		return false
 	if _timer != null:
 		_timer.stop()
 	_providers.clear()
-	data = _default_data()
-	save_game()
+	data = next
 	reset_done.emit()
-
+	saved.emit()
+	return true
 
 func _default_data() -> Dictionary:
 	return {
@@ -224,8 +225,65 @@ func _read_json(path: String):
 		return null
 	var text := f.get_as_text()
 	f.close()
-	return JSON.parse_string(text)
+	var json := JSON.new()
+	return json.data if json.parse(text) == OK else null
 
+
+func _future(raw: Variant) -> bool:
+	return raw is Dictionary and _number(raw.get("version")) and raw["version"] > SAVE_VERSION
+
+func _number(value: Variant) -> bool:
+	return value is int or (value is float and is_finite(value))
+
+func _valid(raw: Variant) -> bool:
+	if not raw is Dictionary or _future(raw):
+		return false
+	var version = raw.get("version", 0)
+	if not _number(version) or version < 0 or version != int(version):
+		return false
+	for key in ["energy", "energy_ts", "energy_next_ts", "saved_at", "coins", "gems", "xp",
+			"cafe_level", "pass_claimed_through", "cafe_layout_version", "case_keys", "orders_done", "daily_streak", "daily_last_day", "rewarded_energy_day",
+			"rewarded_energy_count", "customers_served_total", "customers_lost_total"]:
+		if raw.has(key) and not _number(raw[key]):
+			return false
+	for key in ["board", "orders", "storage", "cats", "decor", "iap_owned"]:
+		if raw.has(key) and not raw[key] is Array:
+			return false
+	for key in ["decor_layout", "decor_placed", "decor_rot", "discovered", "case_result", "iap_transactions"]:
+		if raw.has(key) and not raw[key] is Dictionary:
+			return false
+	for key in ["haptics_enabled", "sound_enabled", "iap_recovery_blocked", "iap_first_bonus"]:
+		if raw.has(key) and not raw[key] is bool:
+			return false
+	for key in ["board", "storage", "orders"]:
+		for entry in raw.get(key, []):
+			if not entry is Dictionary:
+				return false
+			if key != "orders":
+				if not _valid_item(entry):
+					return false
+				continue
+			var items = entry.get("items", [])
+			if not items is Array:
+				return false
+			for item in items:
+				if not _valid_item(item):
+					return false
+			for field in ["id", "coins", "xp", "created_at", "elapsed"]:
+				if entry.has(field) and not _number(entry[field]):
+					return false
+	for sku in raw.get("iap_transactions", {}).values():
+		if not sku is String or sku.is_empty():
+			return false
+	return not raw.has("active_barista") or raw["active_barista"] is String
+
+func _valid_item(item: Variant) -> bool:
+	if not item is Dictionary or not item.get("chain", "") is String:
+		return false
+	for key in ["cell", "level", "charges", "recharge_at"]:
+		if item.has(key) and not _number(item[key]):
+			return false
+	return true
 
 func _migrate(raw: Dictionary) -> Dictionary:
 	# Всегда добиваем недостающие ключи дефолтами: сейв мог быть записан

@@ -4,18 +4,18 @@ func _initialize() -> void:
 	_run.call_deferred()
 
 func _run() -> void:
-	var popup = load("res://scenes/ui/choice_popup.tscn").instantiate()
-	root.add_child(popup)
-	popup.open_baristas("mocha", ["mocha", "latte"])
-	assert(popup.visible and popup.get_node("%List").get_child_count() == 2)
-	assert(popup.get_node("%List").get_child(0).text.begins_with("✓"))
-	for kind in ["coins", "gems"]:
-		popup.open_shop(kind)
-		var offers := popup.get_node("%List") as VBoxContainer
+	var shop = load("res://scenes/ui/currency_shop.tscn").instantiate()
+	root.add_child(shop)
+	for kind in ["all", "coins", "gems"]:
+		shop.open_shop(kind)
+		var offers := shop.get_node("%List") as VBoxContainer
 		assert(offers.get_child_count() > 0)
-		assert((offers.get_child(0) as Button).disabled)
-	popup.close()
-	assert(not popup.visible)
+		var first := offers.find_children("*", "Button", true, false)[0] as Button
+		assert(first.disabled)
+		var banner := offers.find_child("FirstPurchaseBanner", true, false)
+		assert((banner != null) == (kind != "coins"))
+	shop.close()
+	assert(not shop.visible)
 	await process_frame
 	print("[choice_popup] OK")
 	quit()

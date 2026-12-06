@@ -21,20 +21,12 @@ func _initialize() -> void:
 	assert(absf(sprite.get_rect().position.x + Rect2(bounds).get_center().x) <= 0.5)
 	sprite.free()
 	var data := load("res://scripts/data/meta.gd")
-	# Длинная кромка дивана совпадает с направлением двух клеток во всех ракурсах.
-	for rot in 4:
-		var sofa: Dictionary = data.decor("sofa")
-		var node: Node2D = cafe._make_item("sofa", sofa, rot)
-		var art := node.get_node("Sprite") as Sprite2D
-		var edge: float = cafe.DECOR_EDGE["sofa"][rot]
-		var axis := art.transform.basis_xform(Vector2(1, edge))
-		assert(is_equal_approx(axis.y / axis.x, 0.5 if rot % 2 == 0 else -0.5))
-		node.free()
-	var mount: Dictionary = data.wall_mount(Vector2i(1, 8), Vector2i.ONE)
-	assert(not mount.is_empty())
-	var anchor: Vector2i = mount["tile"]
-	var outward := Vector2i(0, -1) if int(mount["axis"]) == 0 else Vector2i(-1, 0)
-	assert(data.room_at(anchor + outward).is_empty())
+	var sofa: Dictionary = data.decor("sofa")
+	var node: Node2D = cafe._make_item("sofa", sofa)
+	var art := node.get_node("Sprite") as Sprite2D
+	var axis := art.transform.basis_xform(Vector2(1, cafe.DECOR_EDGE["sofa"][0]))
+	assert(is_equal_approx(axis.y / axis.x, 0.5))
+	node.free()
 	cafe.free()
 	card.queue_free()
 	var ui := load("res://scenes/ui/cafe_ui.tscn").instantiate() as Control

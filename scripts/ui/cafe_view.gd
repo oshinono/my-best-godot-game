@@ -20,9 +20,8 @@ extends CanvasLayer
 ## и логирует аналитику. Ответ приходит обратно сигналами `Meta`.
 
 signal closed
-signal decor_place_requested(decor_id: String, tile: Vector2i, rot: int)
+signal decor_place_requested(decor_id: String, tile: Vector2i)
 signal decor_remove_requested(decor_id: String)
-signal decor_rotate_requested(decor_id: String)
 ## Кнопка магазина в кофейне открывает магазин мебели (покупка за монеты, game.gd).
 signal shop_requested
 
@@ -96,6 +95,8 @@ const DECOR_EDGE := {
 	"flower_bed": [0.14],
 }
 var _decor_bounds: Dictionary[Texture2D, Rect2] = {}
+var _outline_material: ShaderMaterial
+var _cached_plan_bounds := Rect2()
 
 ## У предметов z_index = 100 + мировая Y (до ~1124): интерфейс (cafe_ui.tscn)
 ## стоит на z 3000, каталог — на своём CanvasLayer выше кофейни.
@@ -116,7 +117,6 @@ var _bar: Control
 var _bar_safe: MarginContainer
 var _inventory_scroll: ScrollContainer
 var _chips_row: HBoxContainer
-var _scroll_start := 0
 var _chips: Array[Dictionary] = []
 var _chip_nodes: Array[Control] = []
 ## Ромбы-заглушки для чипов предметов без арта: decor_id → текстура.
@@ -125,9 +125,9 @@ var _placeholder_icons := {}
 var _back_button: BaseButton
 var _buy_button: BaseButton
 var _action_row: Control
-var _rotate_button: BaseButton
 var _remove_button: BaseButton
 var _map_hint: Label
+var _coins_label: Label
 
 ## Попапы поверх кофейни (задаёт game.gd): пока любой открыт, мир не
 ## реагирует на касания.
@@ -148,7 +148,6 @@ var _pinch_zoom := 1.0
 var _pinch_focus := Vector2.ZERO
 
 var _drag_decor := ""
-var _drag_rot := 0
 ## Тащим уже стоящий предмет (а не из панели).
 var _drag_moving := false
 var _drag_pos := Vector2.ZERO
@@ -167,7 +166,7 @@ var _pick_decor := ""
 
 var _selected_decor := ""
 var _rebuild_queued := false
-## Узлы поставленных предметов: decor_id → {node, rot} (см. _rebuild_items).
+## Узлы поставленных предметов: decor_id → {node}.
 var _item_nodes := {}
 
 
@@ -175,13 +174,19 @@ func _ready() -> void:
 	layer = 4
 	visible = false
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	set_process(false)
 
 	_build_background()
 	_build_world()
 	_build_ui()
+	visibility_changed.connect(func() -> void:
+		set_process(visible)
+		if not visible:
+			_cancel_gesture())
 
 	Meta.placement_changed.connect(_on_placement_changed)
 	Meta.decor_changed.connect(_on_decor_changed)
+	Wallet.coins_changed.connect(_on_coins_changed)
 
 	get_viewport().size_changed.connect(_layout)
 	_layout()
@@ -197,6 +202,7 @@ func open() -> void:
 		_clamp_view()
 	_deselect()
 	_pick_decor = ""
+	_on_coins_changed(Wallet.coins())
 	_rebuild_items()
 	_rebuild_bar()
 	_refresh_marks()
@@ -205,7 +211,6 @@ func open() -> void:
 
 func close() -> void:
 	_deselect()
-	_cancel_drag()
 	_pick_decor = ""
 	visible = false
 	closed.emit()
@@ -213,10 +218,12 @@ func close() -> void:
 
 # --- Сборка ---------------------------------------------------------------
 
+const CAFE_STREET_BG := preload("res://assets/backgrounds/cafe_street_bg.png")
+
 func _build_background() -> void:
 	_bg = ColorRect.new()
 	_bg.name = "Background"
-	_bg.color = Color("F3EDE4")
+	_bg.color = Color("D8C5A8")
 	_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	# Фон обязан уйти под пол: слои мира живут в отрицательном z.
@@ -232,6 +239,17 @@ func _build_world() -> void:
 	# при отдалении. Работает для текстур, импортированных с мипмапами.
 	_world.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	add_child(_world)
+
+	# Улица в мировых координатах: ромб двора совмещён с комнатой 12×10 и
+	# двигается/зумится вместе с камерой.
+	var street := Sprite2D.new()
+	street.name = "StreetBg"
+	street.texture = CAFE_STREET_BG
+	street.z_index = -1500
+	var bg_scale := 2.25
+	street.scale = Vector2(bg_scale, bg_scale)
+	street.position = ISO.tile_to_screen(6.0, 5.0) + Vector2(12.0, 20.0) * bg_scale
+	_world.add_child(street)
 
 	# Пол, стены, окна, подписи комнат — статичны: один холст, рисуется один раз.
 	_floor_layer = ISO_CANVAS.new()
@@ -264,11 +282,19 @@ func _build_floor() -> void:
 		canvas.poly(polygon, Color(room["floor"]), center)
 		# Контур комнаты — читается как стена пола и отделяет Зал/Кухню/Террасу/Сад.
 		canvas.line(polygon, COL_FLOOR_BORDER, 4.0, center, true)
-		canvas.text(String(room["name"]), center + Vector2(0, -ISO.TILE_H * 0.5), 26,
-			Color(0.35, 0.28, 0.20, 0.65))
+		canvas.text(String(room["name"]), center + Vector2(0, -ISO.TILE_H * 0.5), 34,
+			Color(0.35, 0.28, 0.20, 0.72))
 
 	_build_grid()
+	_draw_zone(canvas, DATA.AISLE, Color("b6a48cad"))
+	_draw_zone(canvas, DATA.REGISTER_ZONE, Color("d8ac6fb0"))
+	canvas.text(tr("Вход"), ISO.tile_center(DATA.ENTRANCE.x, DATA.ENTRANCE.y, 1, 1), 30, Color("5A3B22"))
+	canvas.text(tr("Касса"), ISO.tile_center(6, 3, 1, 1), 30, Color("5A3B22"))
 	_build_walls()
+
+func _draw_zone(canvas: ISO_CANVAS, area: Rect2i, color: Color) -> void:
+	var center := ISO.tile_center(area.position.x, area.position.y, area.size.x, area.size.y)
+	canvas.poly(ISO.diamond(0, 0, area.size.x, area.size.y), color, center)
 
 
 ## Тайловая сетка поверх пола: помогает глазами понять масштаб места.
@@ -308,7 +334,7 @@ func _build_ground() -> void:
 		max_tx = maxf(max_tx, float(room["tx"]) + float(room["w"]))
 		max_ty = maxf(max_ty, float(room["ty"]) + float(room["h"]))
 
-	var pad := 0.9
+	var pad := 0.25
 	var w := (max_tx - min_tx) + pad * 2.0
 	var h := (max_ty - min_ty) + pad * 2.0
 	var plate := ISO.diamond(min_tx - pad, min_ty - pad, w, h)
@@ -362,6 +388,8 @@ func _add_wall_side(
 ) -> void:
 	var along_x := out_dir.x == 0
 	for i in length:
+		if not back and out_dir == Vector2i.DOWN and y == DATA.ENTRANCE.y + 1 and x + i == DATA.ENTRANCE.x:
+			continue
 		var cx := float(x) + (float(i) + 0.5 if along_x else 0.0)
 		var cy := float(y) + (0.0 if along_x else float(i) + 0.5)
 		# Тайл сразу за ребром: если он принадлежит другой комнате — это
@@ -370,7 +398,7 @@ func _add_wall_side(
 			floori(cx + float(out_dir.x) * 0.5),
 			floori(cy + float(out_dir.y) * 0.5)
 		)
-		if not _room_at(out_tile).is_empty():
+		if not DATA.room_at(out_tile).is_empty():
 			continue
 		var line: int = y if along_x else x
 		var start: int = x + i if along_x else y + i
@@ -421,19 +449,6 @@ func _make_run(line: Dictionary, start: int, last: int) -> Dictionary:
 	return {
 		"x0": coord, "y0": start, "x1": coord, "y1": last + 1, "back": line["back"],
 	}
-
-
-## Идентификатор комнаты, которой принадлежит тайл ("" — тайл вне комнат).
-func _room_at(tile: Vector2i) -> String:
-	for room in DATA.ROOMS:
-		var tx := int(room["tx"])
-		var ty := int(room["ty"])
-		if (
-			tile.x >= tx and tile.x < tx + int(room["w"])
-			and tile.y >= ty and tile.y < ty + int(room["h"])
-		):
-			return String(room["id"])
-	return ""
 
 
 func _build_wall(canvas: ISO_CANVAS, a: Vector2, b: Vector2, back: bool) -> void:
@@ -506,6 +521,9 @@ func _draw_marks(state: Dictionary) -> void:
 	canvas.clear()
 	if state.is_empty():
 		return
+	var zone: Rect2i = state.get("zone", Rect2i())
+	if zone.has_area():
+		_draw_zone(canvas, zone, Color("e3b36190"))
 	var area: Rect2i = state["area"]
 	var center: Vector2 = ISO.tile_center(area.position.x, area.position.y, area.size.x, area.size.y)
 	var corners: PackedVector2Array = ISO.diamond(0, 0, area.size.x, area.size.y)
@@ -520,17 +538,20 @@ func _build_ui() -> void:
 	_bar = _ui.get_node("%Bar")
 	_bar_safe = _ui.get_node("%BarSafe")
 	_inventory_scroll = _ui.get_node("%InventoryScroll")
+	_inventory_scroll.scroll_started.connect(func() -> void:
+		if _mode == "inventory_pending":
+			_mode = "inventory_scroll")
 	_chips_row = _ui.get_node("%Chips")
 	_back_button = _ui.get_node("%Back")
 	_buy_button = _ui.get_node("%Shop")
 	_action_row = _ui.get_node("%ActionRow")
-	_rotate_button = _ui.get_node("%Rotate")
 	_remove_button = _ui.get_node("%Remove")
 	_map_hint = _ui.get_node("%MapHint")
+	_coins_label = _ui.get_node("%Coins")
+	_on_coins_changed(Wallet.coins())
 
 	_back_button.pressed.connect(close)
 	_buy_button.pressed.connect(func() -> void: shop_requested.emit())
-	_rotate_button.pressed.connect(_on_rotate_button)
 	_remove_button.pressed.connect(_on_remove_pressed)
 
 
@@ -557,7 +578,6 @@ func _layout() -> void:
 	_fit_zoom = _compute_fit_zoom()
 	_zoom = maxf(_zoom, _zoom_min())
 	_clamp_view()
-	_update_rotate_button()
 
 
 # --- Инвентарь ------------------------------------------------------------
@@ -565,13 +585,20 @@ func _layout() -> void:
 ## Чип инвентаря: картинка предмета (ракурс «лицом к игроку») и подпись.
 ## Пока арта нет — цветной ромб-заглушка того же цвета, что и на полу.
 func _rebuild_bar() -> void:
-	for node in _chip_nodes:
-		if is_instance_valid(node):
-			node.queue_free()
+	for child in _chips_row.get_children():
+		child.queue_free()
 	_chip_nodes.clear()
 	_chips.clear()
 
-	for item in Meta.unplaced_decor():
+	var unplaced := Meta.unplaced_decor()
+	if unplaced.is_empty():
+		var empty_lbl := Label.new()
+		empty_lbl.theme_type_variation = &"HintLabel"
+		empty_lbl.text = tr("Инвентарь пуст — новая мебель в магазине")
+		empty_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		empty_lbl.custom_minimum_size = Vector2(0, CHIP_SIZE.y)
+		_chips_row.add_child(empty_lbl)
+	for item in unplaced:
 		var decor_id := String(item["id"])
 		var chip := PanelContainer.new()
 		chip.name = "Chip_" + decor_id
@@ -592,7 +619,7 @@ func _rebuild_bar() -> void:
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		icon.texture = _decor_texture(decor_id, 0)
+		icon.texture = _decor_texture(decor_id)
 		if icon.texture == null:
 			icon.texture = _placeholder_icon(decor_id)
 		box.add_child(icon)
@@ -682,19 +709,13 @@ func _rebuild_items() -> void:
 		if item.is_empty():
 			continue
 		seen[decor_id] = true
-		var rot := Meta.decor_rot(decor_id)
 		var entry: Dictionary = _item_nodes.get(decor_id, {})
-		# Без типа: освобождённый узел в типизированную переменную не присвоить.
 		var node: Variant = entry.get("node")
-		if is_instance_valid(node) and int(entry["rot"]) != rot \
-				and not _apply_rot(node as Node2D, decor_id, item, rot):
-			_free_node(node as Node)
-			node = null
 		if not is_instance_valid(node):
-			node = _make_item(decor_id, item, rot)
+			node = _make_item(decor_id, item)
 			(node as Node2D).name = "Decor_" + decor_id
 			_item_layer.add_child(node as Node2D)
-		_item_nodes[decor_id] = {"node": node, "rot": rot}
+		_item_nodes[decor_id] = {"node": node}
 		_place_node(node as Node2D, Meta.decor_area(decor_id))
 		# Пока предмет переносят, на старом месте его нет — виден «призрак».
 		(node as Node2D).visible = not (_drag_moving and _drag_decor == decor_id and _moved)
@@ -719,19 +740,6 @@ func _place_node(root: Node2D, area: Rect2i) -> void:
 	var decor_id := String(sprite.get_meta("decor_id", "")) if sprite != null else ""
 	if decor_id == "rug":
 		root.z_index = -75
-	if bool(DATA.decor(decor_id).get("wall", false)) and sprite != null:
-		var mount := DATA.wall_mount(area.position, area.size)
-		if not mount.is_empty():
-			var point: Vector2 = mount["point"]
-			root.position = ISO.tile_to_screen(point.x, point.y) + Vector2(0, -WALL_H * 0.55)
-			root.z_index = -100
-			sprite.position = Vector2.ZERO
-			# Горизонталь рисунка идёт вдоль стены, вертикаль остаётся вертикальной.
-			var factor := sprite.transform.y.length()
-			var slope := 0.5 if int(mount["axis"]) == 0 else -0.5
-			sprite.transform = Transform2D(Vector2(1, slope) * factor, Vector2.DOWN * factor, Vector2.ZERO)
-
-
 ## Выбранный предмет чуть светлее остальных (плюс рамка на полу).
 func _refresh_item_highlight() -> void:
 	for decor_id in _item_nodes:
@@ -742,35 +750,12 @@ func _refresh_item_highlight() -> void:
 			_set_sprite_outline(root, decor_id == _selected_decor)
 
 
-## Поворот на месте: тень и спрайт/заглушка того же узла. false — вид узла
-## меняется (арт появился или пропал), его проще собрать заново.
-func _apply_rot(root: Node2D, decor_id: String, item: Dictionary, rot: int) -> bool:
-	var range_size: Vector2i = DATA.rotated_size(item, rot)
-	var texture := _decor_texture(decor_id, rot)
-	var sprite := root.get_node_or_null("Sprite") as Sprite2D
-	var placeholder := root.get_node_or_null("Placeholder") as Polygon2D
-	if (texture != null) != (sprite != null):
-		return false
-	if texture != null:
-		sprite.set_meta("decor_id", decor_id)
-		_fit_sprite(sprite, texture, range_size, rot)
-	elif placeholder != null:
-		placeholder.polygon = ISO.diamond(0, 0, range_size.x, range_size.y)
-	else:
-		return false
-	return true
-
-
-## Спрайт предмета для поворота или null, если арта нет.
-func _decor_texture(decor_id: String, rot: int) -> Texture2D:
-	var path: String = DATA.decor_sprite(decor_id, rot)
-	if not ResourceLoader.exists(path):
-		return null
-	return load(path) as Texture2D
-
+func _decor_texture(decor_id: String) -> Texture2D:
+	var path: String = DATA.decor_sprite(decor_id)
+	return load(path) as Texture2D if ResourceLoader.exists(path) else null
 
 ## Размер задаёт место на полу, не разрешение PNG; низ совпадает с краем тени.
-func _fit_sprite(sprite: Sprite2D, texture: Texture2D, footprint: Vector2i, rot := 0) -> void:
+func _fit_sprite(sprite: Sprite2D, texture: Texture2D, footprint: Vector2i) -> void:
 	sprite.texture = texture
 	var footprint_size := Vector2(ISO.TILE_W, ISO.TILE_H) * (footprint.x + footprint.y) * 0.5
 	if not _decor_bounds.has(texture):
@@ -783,7 +768,7 @@ func _fit_sprite(sprite: Sprite2D, texture: Texture2D, footprint: Vector2i, rot 
 	var tilt := 0.0
 	if footprint.x != footprint.y and not edges.is_empty():
 		var target := ISO.TILE_H / ISO.TILE_W * (1.0 if footprint.x > footprint.y else -1.0)
-		tilt = target - float(edges[posmod(rot, edges.size())])
+		tilt = target - float(edges[0])
 	# ponytail: правим существующие ракурсы сдвигом; точные четыре угла требуют нового арта.
 	var height := footprint_size.y if id == "rug" else footprint_size.y + ISO.TILE_H
 	var silhouette_height := bounds.size.y + absf(tilt) * bounds.size.x
@@ -794,14 +779,17 @@ func _fit_sprite(sprite: Sprite2D, texture: Texture2D, footprint: Vector2i, rot 
 
 func _set_sprite_outline(root: Node2D, enabled: bool) -> void:
 	var sprite := root.get_node_or_null("Sprite") as Sprite2D
-	if sprite != null:
+	if sprite == null:
+		return
+	if not enabled:
 		sprite.material = null
-		if enabled:
-			var material := ShaderMaterial.new()
-			var shader := Shader.new()
-			shader.code = "shader_type canvas_item; uniform vec4 outline_color : source_color = vec4(1.0, 0.95, 0.7, 1.0); uniform float outline_width = 2.0; void fragment() { vec4 c = texture(TEXTURE, UV); float a = c.a; float n = max(max(texture(TEXTURE, UV + vec2(outline_width * TEXTURE_PIXEL_SIZE.x, 0.0)).a, texture(TEXTURE, UV - vec2(outline_width * TEXTURE_PIXEL_SIZE.x, 0.0)).a), max(texture(TEXTURE, UV + vec2(0.0, outline_width * TEXTURE_PIXEL_SIZE.y)).a, texture(TEXTURE, UV - vec2(0.0, outline_width * TEXTURE_PIXEL_SIZE.y)).a)); COLOR = mix(outline_color, c, a); COLOR.a = max(a, n - a); }"
-			material.shader = shader
-			sprite.material = material
+		return
+	if _outline_material == null:
+		var shader := Shader.new()
+		shader.code = "shader_type canvas_item; uniform vec4 outline_color : source_color = vec4(1.0, 0.95, 0.7, 1.0); uniform float outline_width = 2.0; void fragment() { vec4 c = texture(TEXTURE, UV); float a = c.a; float n = max(max(texture(TEXTURE, UV + vec2(outline_width * TEXTURE_PIXEL_SIZE.x, 0.0)).a, texture(TEXTURE, UV - vec2(outline_width * TEXTURE_PIXEL_SIZE.x, 0.0)).a), max(texture(TEXTURE, UV + vec2(0.0, outline_width * TEXTURE_PIXEL_SIZE.y)).a, texture(TEXTURE, UV - vec2(0.0, outline_width * TEXTURE_PIXEL_SIZE.y)).a)); COLOR = mix(outline_color, c, a); COLOR.a = max(a, n - a); }"
+		_outline_material = ShaderMaterial.new()
+		_outline_material.shader = shader
+	sprite.material = _outline_material
 
 
 ## queue_free отработает в конце кадра: имя освобождаем сразу, его ждёт
@@ -812,18 +800,17 @@ static func _free_node(node: Node) -> void:
 
 
 ## Нода предмета с центром в (0, 0) — ставит её на место _place_node.
-func _make_item(decor_id: String, item: Dictionary, rot: int) -> Node2D:
-	var range_size: Vector2i = DATA.rotated_size(item, rot)
+func _make_item(decor_id: String, item: Dictionary) -> Node2D:
+	var range_size: Vector2i = DATA.footprint(item)
 	var root := Node2D.new()
 
-	# Имена детей нужны _apply_rot (поворот без пересборки узла).
-	var texture := _decor_texture(decor_id, rot)
+	var texture := _decor_texture(decor_id)
 	if texture != null:
 		var sprite := Sprite2D.new()
 		sprite.name = "Sprite"
 		sprite.centered = true
 		sprite.set_meta("decor_id", decor_id)
-		_fit_sprite(sprite, texture, range_size, rot)
+		_fit_sprite(sprite, texture, range_size)
 		root.add_child(sprite)
 		_set_sprite_outline(root, false)
 		return root
@@ -901,9 +888,10 @@ func _anchor_for(world: Vector2, size: Vector2i) -> Vector2i:
 func _refresh_marks() -> void:
 	var state := {}
 	if not _drag_decor.is_empty() and _moved and _drag_over_world:
-		var size := DATA.rotated_size(DATA.decor(_drag_decor), _drag_rot)
+		var size := DATA.footprint(DATA.decor(_drag_decor))
 		state = {
 			"area": Rect2i(_drag_tile, size),
+			"zone": DATA.assigned_zone(_drag_decor),
 			"fill": COL_AREA_OK if _drag_ok else COL_AREA_BAD,
 			"line": COL_AREA_OK_LINE if _drag_ok else COL_AREA_BAD_LINE,
 		}
@@ -921,6 +909,10 @@ func _refresh_marks() -> void:
 
 
 ## Подсказка сверху — всегда про то, что игрок может сделать прямо сейчас.
+func show_placement_error(reason: String) -> void:
+	_map_hint.text = reason
+	_map_hint.show()
+
 func _refresh_hint() -> void:
 	if _map_hint == null:
 		return
@@ -931,7 +923,7 @@ func _refresh_hint() -> void:
 		elif not _drag_over_world:
 			text = "Тяните на пол кофейни"
 		elif _drag_ok:
-			text = "Отпустите, чтобы поставить"
+			text = _drag_reason if not _drag_reason.is_empty() else tr("Отпустите, чтобы поставить")
 		else:
 			text = _drag_reason
 	elif not _pick_decor.is_empty():
@@ -941,12 +933,28 @@ func _refresh_hint() -> void:
 	elif not Meta.unplaced_decor().is_empty():
 		text = "Тяните мебель из инвентаря на любое свободное место"
 	elif Meta.placed_count() > 0:
-		text = "Нажмите на мебель, чтобы передвинуть, повернуть или убрать"
+		text = "Нажмите на мебель, чтобы передвинуть или убрать"
+	else:
+		text = tr("Кофейня")
 	_map_hint.text = text
 	_map_hint.visible = not text.is_empty()
 
 
 # --- Ввод -----------------------------------------------------------------
+
+func _notification(what: int) -> void:
+	if not is_node_ready():
+		return
+	if what in [NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_FOCUS_OUT,
+			NOTIFICATION_APPLICATION_PAUSED]:
+		_cancel_gesture()
+
+func _cancel_gesture() -> void:
+	_touches.clear()
+	_mouse_down = false
+	_mode = ""
+	_inventory_scroll.scroll_horizontal = _inventory_scroll.scroll_horizontal
+	_cancel_drag()
 
 func _input(event: InputEvent) -> void:
 	if not visible:
@@ -959,6 +967,9 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
 		var handled := false
+		if touch.canceled:
+			_cancel_gesture()
+			return
 		if touch.pressed:
 			handled = _press(touch.index, touch.position)
 		else:
@@ -983,8 +994,6 @@ func _input(event: InputEvent) -> void:
 		var mouse := event as InputEventMouseButton
 		var handled := false
 		if mouse.pressed and mouse.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and _bar_rect().has_point(mouse.position):
-			_inventory_scroll.scroll_horizontal += int(CHIP_SIZE.x) * (1 if mouse.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1)
-			get_viewport().set_input_as_handled()
 			return
 		match mouse.button_index:
 			MOUSE_BUTTON_LEFT:
@@ -1017,6 +1026,9 @@ func _press(index: int, pos: Vector2) -> bool:
 	_touches[index] = pos
 
 	if _touches.size() >= 2:
+		if _mode.begins_with("inventory") or (_mode == "drag" and not _drag_moving):
+			_cancel_gesture()
+			return true
 		_cancel_drag()
 		_mode = "pinch"
 		_pinch_dist = _touch_distance()
@@ -1031,14 +1043,11 @@ func _press(index: int, pos: Vector2) -> bool:
 	_drag_pos = pos
 	_moved = false
 
+	if _inventory_scroll.get_global_rect().has_point(pos):
+		_mode = "inventory_pending"
+		return false
 	if _bar_rect().has_point(pos):
-		_scroll_start = _inventory_scroll.scroll_horizontal
-		var decor_id := _chip_at(pos)
-		if not decor_id.is_empty():
-			_begin_drag(decor_id, false, pos)
-			_mode = "drag"
-		else:
-			_mode = "inventory_scroll"
+		_mode = "ignore"
 		return true
 
 	if pos.y < _top_limit():
@@ -1080,12 +1089,17 @@ func _drag(index: int, pos: Vector2) -> bool:
 		return true
 
 	var swipe := pos - _press_pos
-	if _mode == "drag" and not _drag_moving and not _moved and absf(swipe.x) > TAP_SLOP and absf(swipe.x) > absf(swipe.y):
-		_cancel_drag()
-		_mode = "inventory_scroll"
-	if _mode == "inventory_scroll":
-		_inventory_scroll.scroll_horizontal = _scroll_start - roundi(swipe.x)
-		return true
+	if _mode == "inventory_pending":
+		if -swipe.y > TAP_SLOP and -swipe.y > absf(swipe.x):
+			var decor_id := _chip_at(_press_pos)
+			if not decor_id.is_empty():
+				_inventory_scroll.scroll_horizontal = _inventory_scroll.scroll_horizontal
+				_begin_drag(decor_id, false, _press_pos)
+				_mode = "drag"
+		elif swipe.length() > TAP_SLOP:
+			_moved = true
+	if _mode.begins_with("inventory"):
+		return false
 
 	if _mode == "drag":
 		_drag_pos = pos
@@ -1103,6 +1117,14 @@ func _release(index: int, pos: Vector2) -> bool:
 	if not _touches.has(index):
 		return false
 	_touches.erase(index)
+
+	if _mode.begins_with("inventory"):
+		if _mode == "inventory_pending" and not _moved and pos.distance_to(_press_pos) <= TAP_SLOP:
+			var decor_id := _chip_at(pos)
+			if not decor_id.is_empty():
+				_pick(decor_id)
+		_mode = ""
+		return false
 
 	if _mode == "pinch":
 		if _touches.size() < 2:
@@ -1141,17 +1163,17 @@ func _tap_floor(pos: Vector2) -> void:
 		_deselect()
 		return
 	var decor_id := _pick_decor
-	var size := DATA.rotated_size(DATA.decor(decor_id), 0)
+	var size := DATA.footprint(DATA.decor(decor_id))
 	var base := _anchor_for(_world_from_screen(pos), size)
 	var target := base
 	for shift in NEAR_SHIFTS:
-		if bool(Meta.can_place(decor_id, base + shift, 0).get("ok", false)):
+		if bool(Meta.can_place(decor_id, base + shift).get("ok", false)):
 			target = base + shift
 			break
 	_pick_decor = ""
 	_refresh_chips()
 	# Не влезло нигде рядом — game.gd покажет причину тостом.
-	decor_place_requested.emit(decor_id, target, 0)
+	decor_place_requested.emit(decor_id, target)
 	if Meta.is_placed(decor_id):
 		_select(decor_id)
 	else:
@@ -1192,7 +1214,6 @@ func _begin_drag(decor_id: String, moving: bool, pos: Vector2) -> void:
 	_cancel_drag()
 	_drag_decor = decor_id
 	_drag_moving = moving
-	_drag_rot = Meta.decor_rot(decor_id) if moving else 0
 	_drag_pos = pos
 	_drag_ok = false
 	_drag_over_world = false
@@ -1220,7 +1241,6 @@ func _start_drag_visuals() -> void:
 		if is_instance_valid(node):
 			(node as Node2D).visible = false
 	_refresh_chips()
-	_update_rotate_button()
 
 
 ## Пересчитать, куда встанет предмет под пальцем: тайл со снапом к сетке,
@@ -1228,7 +1248,7 @@ func _start_drag_visuals() -> void:
 func _update_drag() -> void:
 	if _drag_decor.is_empty():
 		return
-	var size := DATA.rotated_size(DATA.decor(_drag_decor), _drag_rot)
+	var size := DATA.footprint(DATA.decor(_drag_decor))
 	var over_bar := _bar_rect().has_point(_drag_pos)
 	_drag_to_inventory = _drag_moving and over_bar
 	_drag_over_world = not over_bar and _drag_pos.y >= _top_limit()
@@ -1237,9 +1257,16 @@ func _update_drag() -> void:
 		var lift := Vector2.ZERO if _drag_moving else Vector2(0.0, -DRAG_LIFT)
 		var tile := _anchor_for(_world_from_screen(_drag_pos + lift) + _grab_offset, size)
 		_drag_tile = tile
-		var check := Meta.can_place(_drag_decor, tile, _drag_rot)
+		var check := Meta.can_place(_drag_decor, tile)
 		_drag_ok = bool(check.get("ok", false))
-		_drag_reason = String(check.get("reason", ""))
+		_drag_reason = tr(String(check.get("reason", "")))
+		if _drag_ok and check.zone.has_area():
+			if check.active:
+				_drag_reason = tr("Бонус активен")
+			elif _drag_decor != "counter" and not Meta.service_open() and check.zone.encloses(Rect2i(tile, size)):
+				_drag_reason = tr("Сначала поставьте кассу")
+			else:
+				_drag_reason = tr("Бонус только в выделенной зоне")
 	if _ghost != null:
 		_ghost.visible = _drag_over_world
 		_place_node(_ghost, Rect2i(_drag_tile, size))
@@ -1260,7 +1287,7 @@ func _rebuild_ghost() -> void:
 	var item: Dictionary = DATA.decor(_drag_decor)
 	if item.is_empty():
 		return
-	_ghost = _make_item(_drag_decor, item, _drag_rot)
+	_ghost = _make_item(_drag_decor, item)
 	_ghost.visible = false
 	_ghost.name = "Ghost"
 	_item_layer.add_child(_ghost)
@@ -1273,7 +1300,6 @@ func _cancel_drag() -> void:
 	var decor_id := _drag_decor
 	var was_moving := _drag_moving
 	_drag_decor = ""
-	_drag_rot = 0
 	_drag_moving = false
 	_drag_ok = false
 	_drag_over_world = false
@@ -1294,43 +1320,15 @@ func _cancel_drag() -> void:
 		_refresh_bar_hint()
 
 
-## Кнопка «Повернуть» работает и во время перетаскивания: пока тащим
-## вращаемый предмет, она показывается на своём обычном месте в ряду
-## действий, а не плавающей кнопкой рядом с предметом.
-func _update_rotate_button() -> void:
-	if not is_instance_valid(_action_row):
-		return
-	if _drag_decor.is_empty() or not _moved:
-		# Вне перетаскивания ряд управляется выделением (_select/_deselect).
-		return
-	var item: Dictionary = DATA.decor(_drag_decor)
-	var rotatable: bool = not item.is_empty() and DATA.is_rotatable(item)
-	_rotate_button.visible = true
-	_rotate_button.disabled = false
-	_remove_button.visible = false
-	_action_row.visible = rotatable
-
-
-func _on_rotate_button() -> void:
-	if not _drag_decor.is_empty():
-		_drag_rot = (_drag_rot + 1) % 4
-		_rebuild_ghost()
-		_update_drag()
-		return
-	_on_rotate_pressed()
-
-
 ## Отпустили: над панелью — убрать в инвентарь, над полом — поставить
 ## (если нельзя, game.gd скажет почему, а предмет останется где был).
 func _drop() -> void:
 	var decor_id := _drag_decor
-	var rot := _drag_rot
 	var tile := _drag_tile
 	var moving := _drag_moving
 	var to_inventory := _drag_to_inventory
 	var over_world := _drag_over_world
-	var unchanged := moving and Meta.decor_area(decor_id).position == tile \
-		and Meta.decor_rot(decor_id) == rot
+	var unchanged := moving and Meta.decor_area(decor_id).position == tile
 	_cancel_drag()
 	if to_inventory:
 		decor_remove_requested.emit(decor_id)
@@ -1340,7 +1338,7 @@ func _drop() -> void:
 	if unchanged:
 		_select(decor_id)
 		return
-	decor_place_requested.emit(decor_id, tile, rot)
+	decor_place_requested.emit(decor_id, tile)
 	if Meta.is_placed(decor_id):
 		_select(decor_id)
 
@@ -1348,6 +1346,8 @@ func _drop() -> void:
 ## Палец с предметом у края видимой области — план сам едет навстречу:
 ## можно дотащить мебель в дальнюю комнату без отдельной панорамы.
 func _process(delta: float) -> void:
+	if visible and not _touches.is_empty() and _overlay_open():
+		_cancel_gesture()
 	if not visible or _mode != "drag" or _drag_decor.is_empty() or not _moved:
 		return
 	if _bar_rect().has_point(_drag_pos):
@@ -1375,9 +1375,6 @@ func _process(delta: float) -> void:
 
 func _select(decor_id: String) -> void:
 	_selected_decor = decor_id
-	var rotatable: bool = DATA.is_rotatable(DATA.decor(decor_id))
-	_rotate_button.visible = rotatable
-	_rotate_button.disabled = not rotatable
 	_remove_button.visible = true
 	_action_row.visible = true
 	_refresh_item_highlight()
@@ -1390,12 +1387,6 @@ func _deselect() -> void:
 		_action_row.visible = false
 	_refresh_item_highlight()
 	_refresh_marks()
-
-
-func _on_rotate_pressed() -> void:
-	if _selected_decor.is_empty():
-		return
-	decor_rotate_requested.emit(_selected_decor)
 
 
 func _on_remove_pressed() -> void:
@@ -1423,6 +1414,8 @@ func _update_transform() -> void:
 
 ## Прямоугольник плана в мировых координатах (по всем комнатам).
 func _plan_bounds() -> Rect2:
+	if _cached_plan_bounds.has_area():
+		return _cached_plan_bounds
 	var min_point := Vector2(INF, INF)
 	var max_point := Vector2(-INF, -INF)
 	for room in DATA.ROOMS:
@@ -1437,8 +1430,9 @@ func _plan_bounds() -> Rect2:
 	# Плюс то, что выступает за комнаты: плита пола под планом (~0.9 тайла)
 	# по краям и задние стены высотой WALL_H сверху.
 	var rect := Rect2(min_point, max_point - min_point)
-	return rect.grow_individual(ISO.TILE_W * 0.5, WALL_H + ISO.TILE_H * 0.5,
+	_cached_plan_bounds = rect.grow_individual(ISO.TILE_W * 0.5, WALL_H + ISO.TILE_H * 0.5,
 		ISO.TILE_W * 0.5, ISO.TILE_H * 0.5 + 12.0)
+	return _cached_plan_bounds
 
 
 ## Видимая область мира на экране: между верхним рядом кнопок и панелью
@@ -1507,6 +1501,11 @@ func _on_placement_changed(_decor_id: String) -> void:
 
 func _on_decor_changed(_item: Dictionary) -> void:
 	_queue_rebuild()
+
+
+func _on_coins_changed(value: int) -> void:
+	if is_instance_valid(_coins_label):
+		_coins_label.text = str(value)
 
 
 func _queue_rebuild() -> void:

@@ -44,11 +44,26 @@ mouse_filter = 2
 layout_mode = 2
 theme_override_constants/separation = 4
 
-[node name="Name" type="Label" parent="Column"]
+[node name="NameRow" type="HBoxContainer" parent="Column"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Name" type="Label" parent="Column/NameRow"]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
 theme_type_variation = &"BodyLabel"
 autowrap_mode = 3
+
+[node name="Select" type="Button" parent="Column/NameRow"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(124, 42)
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"SmallButton"
+text = "Выбрать"
 
 [node name="MetaRow" type="HBoxContainer" parent="Column"]
 layout_mode = 2

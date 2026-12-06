@@ -14,7 +14,7 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 
 [application]
 
-config/name="Sweetie Cat's Cafe"
+config/name="Sweetie Cat’s Cafe"
 config/version="1.0.0"
 run/main_scene="res://scenes/ui/loading_screen.tscn"
 config/use_custom_user_dir=true
@@ -23,6 +23,7 @@ config/features=PackedStringArray("4.7", "Mobile")
 boot_splash/bg_color=Color(0.415686, 0.180392, 0.062745, 1)
 boot_splash/show_image=false
 config/icon="res://assets/icons/icon_512.png"
+config/dev_mode=false
 
 [autoload]
 
@@ -37,10 +38,6 @@ Haptics="*res://scripts/autoload/haptics.gd"
 Meta="*res://scripts/autoload/meta.gd"
 Wallet="*res://scripts/autoload/wallet.gd"
 _mcp_game_helper="*res://addons/godot_ai/runtime/game_helper.gd"
-
-[dev]
-
-selftest/enabled=true
 
 [display]
 

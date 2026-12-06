@@ -17,10 +17,9 @@ extends CanvasLayer
 signal closed
 
 const SAFE := preload("res://scripts/ui/safe_area.gd")
+const CAT_EARS_TEX := preload("res://assets/ui/theme/cat_ears_badge.png")
 ## Воздух от края экрана и от вставок чёлки/home-индикатора.
 const SCREEN_MARGIN := 16.0
-## Скролл не сжимается ниже этого, даже на очень низком экране.
-const MIN_SCROLL_H := 160.0
 
 ## Фиксированная высота панели (0 — по контенту). Всегда не выше экрана.
 @export var panel_height := 0.0
@@ -33,21 +32,39 @@ const MIN_SCROLL_H := 160.0
 func _ready() -> void:
 	visible = false
 	$Dim.color = Color("38251fc2")
-	var title := _panel.find_child("Title", true, false) as Label
-	if title != null:
-		var ribbon := _panel.get_theme_stylebox("normal", "SecondaryButton").duplicate() as StyleBox
-		ribbon.content_margin_top = 8
-		ribbon.content_margin_bottom = 8
-		title.add_theme_stylebox_override("normal", ribbon)
-	# Свайп-скролл нужен только открытому попапу: закрытые не разбирают ввод.
-	set_process_input(false)
+	($Dim as Control).gui_input.connect(func(event: InputEvent) -> void:
+		var mb := event as InputEventMouseButton
+		if mb != null and mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+			close())
+	if _panel != null and _panel.get_node_or_null("EarsOverlay") == null:
+		# Ушки сидят на верхней кромке рамки _panel, не занимая места в VBoxContainer.
+		var overlay := Control.new()
+		overlay.name = "EarsOverlay"
+		overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_panel.add_child(overlay)
+		var ears := TextureRect.new()
+		ears.name = "CatEars"
+		ears.texture = CAT_EARS_TEX
+		ears.anchor_left = 0.5
+		ears.anchor_right = 0.5
+		ears.anchor_top = 0.0
+		ears.anchor_bottom = 0.0
+		ears.offset_left = -48.0
+		ears.offset_right = 48.0
+		ears.offset_top = -54.0
+		ears.offset_bottom = 6.0
+		ears.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ears.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ears.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		overlay.add_child(ears)
+	if _scroll != null:
+		_scroll.scroll_deadzone = 12
 	get_viewport().size_changed.connect(_relayout)
 	_relayout()
 
 
 func open() -> void:
 	visible = true
-	set_process_input(true)
 	_relayout.call_deferred()
 	_relayout_after_layout()
 
@@ -57,13 +74,14 @@ func open() -> void:
 func _relayout_after_layout() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
-	if visible:
+	if is_inside_tree() and visible:
 		_relayout()
 
 
 func close() -> void:
 	visible = false
-	set_process_input(false)
+	if _scroll != null:
+		_scroll.scroll_vertical = _scroll.scroll_vertical
 	closed.emit()
 
 
@@ -72,36 +90,16 @@ func _relayout() -> void:
 	SAFE.apply_margins(_safe, SCREEN_MARGIN)
 	if _scroll == null or _scroll.get_child_count() == 0:
 		return
+	# BaseButton cancels a press on NOTIFICATION_SCROLL_BEGIN, but the gesture
+	# must reach the ScrollContainer first, including buttons built on open.
+	for button in _scroll.find_children("*", "BaseButton", true, false):
+		(button as BaseButton).mouse_filter = Control.MOUSE_FILTER_PASS
 	var ins := SAFE.insets()
 	var avail := get_viewport().get_visible_rect().size.y - ins.y - ins.w - SCREEN_MARGIN * 2.0
 	if panel_height > 0.0:
 		avail = minf(avail, panel_height)
 	_scroll.custom_minimum_size.y = 0.0
 	var chrome := _panel.get_combined_minimum_size().y
-	var cap := maxf(MIN_SCROLL_H, avail - chrome)
+	var cap := maxf(0.0, avail - chrome)
 	var content := (_scroll.get_child(0) as Control).get_combined_minimum_size().y
 	_scroll.custom_minimum_size.y = cap if panel_height > 0.0 else minf(content, cap)
-
-
-## Свайп-скролл пальцем: тап по кнопке внутри списка съедает драг у
-## ScrollContainer, поэтому листаем сами, пока палец над областью скролла.
-func _input(event: InputEvent) -> void:
-	if not visible or _scroll == null:
-		return
-	var delta := 0.0
-	var pos := Vector2.ZERO
-	if event is InputEventScreenDrag:
-		delta = (event as InputEventScreenDrag).relative.y
-		pos = (event as InputEventScreenDrag).position
-	elif event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION:
-		# На таче тот же свайп приходит ещё и эмулированной мышью — не листаем дважды.
-		var motion := event as InputEventMouseMotion
-		if (motion.button_mask & MOUSE_BUTTON_MASK_LEFT) == 0:
-			return
-		delta = motion.relative.y
-		pos = motion.position
-	else:
-		return
-	if _scroll.get_global_rect().has_point(pos):
-		_scroll.scroll_vertical -= int(delta)
-		get_viewport().set_input_as_handled()

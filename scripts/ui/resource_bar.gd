@@ -16,6 +16,12 @@ signal plus_pressed
 			(%Icon as TextureRect).texture = value
 ## false — «+» не нажимается (у монет покупки нет).
 @export var show_plus := true
+## Если > 0, показываем «текущее/максимум» (для энергии).
+@export var denominator := 0:
+	set(maximum):
+		denominator = maximum
+		if is_node_ready():
+			_refresh_label()
 
 var value: int:
 	set(v):
@@ -25,7 +31,8 @@ var value: int:
 		if not _initialized:
 			# Первое значение (загрузка сейва) — сразу, без докрутки.
 			_initialized = true
-			_set_shown(float(v))
+			_shown = v
+			_refresh_label()
 		elif Time.get_ticks_msec() >= _hold_until:
 			_animate()
 
@@ -38,9 +45,15 @@ var _punch: Tween
 
 func _ready() -> void:
 	(%Icon as TextureRect).texture = icon
-	_set_shown(float(value))
+	_shown = value
+	_refresh_label()
+	(%Value as Label).resized.connect(_refresh_label)
 	var plus := %Plus as TextureButton
 	plus.visible = show_plus
+	var badge := get_node_or_null("%PlusBadge") as Control
+	if badge != null:
+		badge.visible = show_plus
+	(%Value as Control).offset_right = -40.0 if show_plus else -10.0
 	plus.pressed.connect(func() -> void: plus_pressed.emit())
 	var icon_rect := %Icon as Control
 	icon_rect.resized.connect(func() -> void: icon_rect.pivot_offset = icon_rect.size * 0.5)
@@ -88,11 +101,25 @@ func _animate() -> void:
 	_tween = create_tween()
 	_tween.tween_method(_set_shown, float(_shown), float(value), duration) \
 		.set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+	_tween.tween_callback(func() -> void:
+		_shown = value
+		_refresh_label())
 
 
 func _set_shown(v: float) -> void:
 	_shown = roundi(v)
-	(%Value as Label).text = format_number(_shown)
+	_refresh_label()
+
+func _refresh_label() -> void:
+	var label := %Value as Label
+	var text := "%d/%d" % [_shown, denominator] if denominator > 0 else format_number(_shown)
+	var font := label.get_theme_font("font")
+	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
+	var font_size := clampi(floori(24.0 * label.size.x / maxf(1.0, width)), 15, 24)
+	label.add_theme_font_size_override("font_size", font_size)
+	label.accessibility_name = text
+	(%Plus as TextureButton).tooltip_text = text
+	label.text = text
 
 
 ## 1279 → «1 279» (узкий неразрывный пробел между тысячами).

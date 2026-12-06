@@ -44,33 +44,39 @@ layout_mode = 2
 theme_override_constants/separation = 16
 
 [node name="Title" type="Label" parent="Safe/Center/Panel/Box"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"TitleLabel"
-text = "Кофейня"
+text = "Пропуск"
 horizontal_alignment = 1
 autowrap_mode = 3
 
 [node name="Tabs" type="HBoxContainer" parent="Safe/Center/Panel/Box"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 12
 alignment = 1
 
-[node name="DayTab" type="Button" parent="Safe/Center/Panel/Box/Tabs"]
+[node name="PassTab" type="Button" parent="Safe/Center/Panel/Box/Tabs"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(170, 80)
 layout_mode = 2
+size_flags_horizontal = 3
 theme_type_variation = &"TabButton"
-text = "День"
+text = "Пропуск"
+autowrap_mode = 3
+custom_minimum_size = Vector2(0, 80)
 toggle_mode = true
 button_group = SubResource("ButtonGroup_1")
 button_pressed = true
 
-[node name="CatsTab" type="Button" parent="Safe/Center/Panel/Box/Tabs"]
+[node name="DayTab" type="Button" parent="Safe/Center/Panel/Box/Tabs"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(170, 80)
+custom_minimum_size = Vector2(0, 80)
 layout_mode = 2
+size_flags_horizontal = 3
 theme_type_variation = &"TabButton"
-text = "Коты"
+text = "Ежедневные"
+autowrap_mode = 3
 toggle_mode = true
 button_group = SubResource("ButtonGroup_1")
 

@@ -39,25 +39,35 @@ theme_type_variation = &"PopupFrame"
 layout_mode = 2
 theme_override_constants/separation = 18
 
-[node name="Title" type="Label" parent="Safe/Center/Panel/Box"]
+[node name="Header" type="HBoxContainer" parent="Safe/Center/Panel/Box"]
 layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="TitleSpacer" type="Control" parent="Safe/Center/Panel/Box/Header"]
+custom_minimum_size = Vector2(56, 0)
+layout_mode = 2
+
+[node name="Title" type="Label" parent="Safe/Center/Panel/Box/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
 theme_type_variation = &"TitleLabel"
 text = "Энергия закончилась"
 horizontal_alignment = 1
 autowrap_mode = 3
 
+[node name="Close" type="Button" parent="Safe/Center/Panel/Box/Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(52, 48)
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"SmallButton"
+text = "✕"
+
 [node name="Timer" type="Label" parent="Safe/Center/Panel/Box"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"BodyLabel"
-horizontal_alignment = 1
-autowrap_mode = 3
-
-[node name="Hint" type="Label" parent="Safe/Center/Panel/Box"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-theme_type_variation = &"HintLabel"
 horizontal_alignment = 1
 autowrap_mode = 3
 
@@ -69,13 +79,18 @@ theme_type_variation = &"PrimaryButton"
 text = "+15 энергии за рекламу"
 icon = ExtResource("2_energy")
 
-[node name="Close" type="Button" parent="Safe/Center/Panel/Box"]
+[node name="LimitBadge" type="PanelContainer" parent="Safe/Center/Panel/Box"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(260, 76)
+visible = false
 layout_mode = 2
 size_flags_horizontal = 4
-theme_type_variation = &"SecondaryButton"
-text = "Закрыть"
+theme_type_variation = &"BottomBar"
+
+[node name="Hint" type="Label" parent="Safe/Center/Panel/Box/LimitBadge"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"HintLabel"
+horizontal_alignment = 1
 
 [node name="Ticker" type="Timer" parent="."]
 unique_name_in_owner = true

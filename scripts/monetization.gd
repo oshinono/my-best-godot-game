@@ -18,13 +18,18 @@ const HAPTICS := preload("res://scripts/autoload/haptics.gd")
 const ENERGY_ICON := preload("res://assets/ui/theme/icon_energy.png")
 
 
+const META_DATA := preload("res://scripts/data/meta.gd")
+
+var _reward_in_flight := false
+var _reward_request := 0
+
 func _ready() -> void:
+	Iap.grant_purchase = grant_purchase
 	Ads.rewarded_earned.connect(_on_rewarded_earned)
 	Ads.rewarded_failed.connect(_on_rewarded_failed)
 	Ads.interstitial_shown.connect(_on_interstitial_shown)
 	Ads.interstitial_failed.connect(_on_interstitial_failed)
 	Ads.consent_finished.connect(_on_consent_finished)
-	Iap.purchase_succeeded.connect(_on_purchase_succeeded)
 	Iap.purchase_failed.connect(_on_purchase_failed)
 	Iap.purchases_restored.connect(_on_purchases_restored)
 
@@ -33,6 +38,8 @@ func _ready() -> void:
 
 ## Кнопка «энергия за рекламу» на экране энергии.
 func request_rewarded_energy() -> void:
+	if _reward_in_flight:
+		return
 	var amount := int(_cfg_num("rewarded_energy_amount", 15.0))
 	var cap := int(_cfg_num("rewarded_energy_daily_cap", 5.0))
 	if cap > 0 and rewarded_energy_today() >= cap:
@@ -42,7 +49,10 @@ func request_rewarded_energy() -> void:
 	Haptics.selection()
 	Haptics.mute_for_ads(true)
 	Analytics.log_event("rewarded_started", {"placement": "energy"})
-	Ads.show_rewarded("energy", {"energy": amount})
+	_reward_in_flight = true
+	_reward_request += 1
+	reward_state_changed.emit()
+	Ads.show_rewarded("energy", {"energy": amount, "request": _reward_request})
 
 
 ## Состояние кнопки в попапе энергии: {available, text, hint}.
@@ -54,7 +64,7 @@ func energy_reward_state() -> Dictionary:
 	var hint := TranslationServer.translate("Осталось сегодня: %d") % left
 	if not available:
 		hint = "Лимит на сегодня исчерпан — приходи завтра"
-	return {"available": available, "text": TranslationServer.translate("+%d энергии за рекламу") % amount, "hint": hint}
+	return {"available": available and not _reward_in_flight, "text": TranslationServer.translate("+%d энергии за рекламу") % amount, "hint": hint}
 
 
 func rewarded_energy_today() -> int:
@@ -64,31 +74,30 @@ func rewarded_energy_today() -> int:
 	return int(SaveManager.get_value("rewarded_energy_count", 0))
 
 
-func _count_rewarded_energy() -> void:
-	var day := Meta.local_day()
-	var count := rewarded_energy_today() + 1
-	SaveManager.set_value("rewarded_energy_day", day)
-	SaveManager.set_value("rewarded_energy_count", count)
-
-
 func _on_rewarded_earned(placement: String, reward: Dictionary) -> void:
+	if placement != "energy":
+		Haptics.mute_for_ads(false)
+		return
+	if not _reward_in_flight or reward.get("request") != _reward_request:
+		return
+	var amount := int(reward.get("energy", 0))
+	var changes := Energy.grant_changes(amount)
+	changes["rewarded_energy_day"] = Meta.local_day()
+	changes["rewarded_energy_count"] = rewarded_energy_today() + 1
+	if amount <= 0 or not SaveManager.commit(changes):
+		_on_rewarded_failed(placement, "reward_not_saved")
+		return
+	Energy.sync_grant()
 	Haptics.mute_for_ads(false)
 	Haptics.selection(HAPTICS.Strength.MEDIUM)
-	# Техспайк: rewarded из настроек не выдаёт энергию — только подтверждает,
-	# что колбэк награды дошёл с устройства.
-	if placement != "energy":
-		Analytics.log_event("rewarded_completed", {"placement": placement, "reward": reward})
-		_toast(TranslationServer.translate("Реклама: награда получена (%s)") % placement, "success")
-		return
-	var amount := int(reward.get("energy", int(_cfg_num("rewarded_energy_amount", 15.0))))
-	Energy.add(amount)
-	_count_rewarded_energy()
+	_reward_in_flight = false
 	Analytics.log_event("rewarded_completed", {"placement": placement, "amount": amount})
 	_toast(TranslationServer.translate("Энергия: +%d") % amount, "success", ENERGY_ICON)
 	reward_state_changed.emit()
 
-
 func _on_rewarded_failed(placement: String, reason: String) -> void:
+	if placement == "energy":
+		_reward_in_flight = false
 	Haptics.mute_for_ads(false)
 	Haptics.selection(HAPTICS.Strength.MEDIUM)
 	Analytics.log_event("rewarded_failed", {"placement": placement, "reason": reason})
@@ -99,11 +108,16 @@ func _on_rewarded_failed(placement: String, reason: String) -> void:
 # --- Техспайк: реклама, консент, покупки (docs/platform.md, часть 1) ----------------
 
 ## Кнопки в настройках прототипа: проверяем рекламу/консент/IAP на устройстве.
-## action: "rewarded" | "interstitial" | "consent" | "purchase" | "restore".
+## action: "rewarded" | "interstitial" | "consent" | "restore".
 func technospike(action: String) -> void:
+	if not Config.is_dev_mode():
+		_toast("Функция разработчика недоступна", "error")
+		return
 	Analytics.log_event("technospike_action", {"action": action})
 	match action:
 		"rewarded":
+			if _reward_in_flight:
+				return
 			_toast("Техспайк: запрашиваем rewarded…", "info")
 			Haptics.mute_for_ads(true)
 			Ads.show_rewarded("technospike", {})
@@ -114,12 +128,6 @@ func technospike(action: String) -> void:
 		"consent":
 			_toast("Техспайк: запрашиваем консент…", "info")
 			Ads.request_consent()
-		"purchase":
-			var sku := String(Config.get_value("iap_test_sku"))
-			if sku.is_empty():
-				sku = "gems_small"
-			_toast(TranslationServer.translate("Техспайк: покупка %s…") % sku, "info")
-			Iap.purchase(sku)
 		"restore":
 			_toast("Техспайк: восстановление покупок…", "info")
 			Iap.restore()
@@ -152,19 +160,46 @@ func _on_consent_finished(ok: bool, reason: String) -> void:
 
 # --- Покупки -------------------------------------------------------------------
 
-func _on_purchase_succeeded(sku: String, receipt: Dictionary) -> void:
-	var list := _iap_owned()
-	var first_purchase := not list.has(sku)
-	if first_purchase:
-		list.append(sku)
-	SaveManager.set_value("iap_owned", list)
-	var suffix := _grant_iap(sku, first_purchase)
+func grant_purchase(sku: String, token: String) -> bool:
+	if token.strip_edges().is_empty() or not SaveManager.can_write() or SaveManager.get_value("iap_recovery_blocked", false):
+		return false
+	var grants = Config.get_value("iap_grants")
+	var grant = grants.get(sku) if grants is Dictionary else null
+	if not grant is Dictionary:
+		return false
+	var ledger: Dictionary = SaveManager.get_value("iap_transactions", {}).duplicate()
+	if ledger.has(token):
+		return ledger[token] == sku
+	var owned: Array = SaveManager.get_value("iap_owned", []).duplicate()
+	var changes := {"iap_transactions": ledger, "iap_owned": owned}
+	var cat := ""
+	if not grant.get("once", false) or not owned.has(sku):
+		changes.merge(Energy.grant_changes(int(grant.get("energy", 0))))
+		changes["coins"] = Wallet.coins() + int(grant.get("coins", 0))
+		changes["gems"] = Wallet.gems() + int(grant.get("gems", 0))
+		var cat_id := String(grant.get("cat", ""))
+		if not META_DATA.cat(cat_id).is_empty() and not Meta.is_cat_unlocked(cat_id):
+			cat = cat_id
+			changes["cats"] = Meta.unlocked_cats.duplicate()
+			changes["cats"].append(cat)
+	if not owned.has(sku):
+		owned.append(sku)
+	if sku == "gems_small" and not token.begins_with("dev:") and not bool(SaveManager.get_value("iap_first_bonus", false)):
+		changes["gems"] = int(changes.get("gems", Wallet.gems())) + int(Config.get_value("iap_first_bonus_gems"))
+		changes["iap_first_bonus"] = true
+	ledger[token] = sku
+	if not SaveManager.commit(changes):
+		return false
+	if not cat.is_empty():
+		Meta.sync_granted_cat(cat)
+	if changes.has("energy"):
+		Energy.sync_grant()
+	if changes.has("coins") or changes.has("gems"):
+		Wallet.sync_grant()
 	Haptics.selection(HAPTICS.Strength.HEAVY)
-	Analytics.log_event("purchase_succeeded", {"sku": sku, "keys": receipt.keys()})
-	_toast(TranslationServer.translate("Покупка ок: %s%s") % [sku, suffix], "success")
-	# Покупка за реальные деньги — на диск сразу, без отложенного таймера.
-	SaveManager.flush()
-
+	Analytics.log_event("purchase_succeeded", {"sku": sku})
+	_toast(TranslationServer.translate("Покупка ок: %s%s") % [sku, ""], "success")
+	return true
 
 func _on_purchase_failed(sku: String, reason: String) -> void:
 	Haptics.selection(HAPTICS.Strength.MEDIUM)
@@ -173,79 +208,7 @@ func _on_purchase_failed(sku: String, reason: String) -> void:
 
 
 func _on_purchases_restored(skus: PackedStringArray) -> void:
-	var list := _iap_owned()
-	var granted := PackedStringArray()
-	for sku in skus:
-		if list.has(sku):
-			continue
-		list.append(sku)
-		# После переустановки save пуст: одноразовые товары нужно выдать заново,
-		# расходуемые (гемы) при restore не начисляем.
-		var suffix := _grant_restored_iap(sku)
-		if not suffix.is_empty():
-			granted.append(sku)
-	SaveManager.set_value("iap_owned", list)
-	Analytics.log_event("purchases_restored", {"count": skus.size()})
-	var text := TranslationServer.translate("Восстановлено покупок: %d") % skus.size()
-	if not granted.is_empty():
-		text += " (+" + ", ".join(granted) + ")"
-	_toast(text, "success")
-	SaveManager.flush()
-
-
-## Выдать одноразовый товар при восстановлении. Расходуемые — пропускаем.
-func _grant_restored_iap(sku: String) -> String:
-	var table = Config.get_value("iap_grants")
-	if typeof(table) != TYPE_DICTIONARY:
-		return ""
-	var raw = (table as Dictionary).get(sku)
-	if typeof(raw) != TYPE_DICTIONARY:
-		return ""
-	if not bool((raw as Dictionary).get("once", false)):
-		return ""
-	return _grant_iap(sku, true)
-
-
-## Список sku, которые игрок уже купил (ключ save: iap_owned).
-func _iap_owned() -> Array:
-	var saved = SaveManager.get_value("iap_owned", [])
-	if typeof(saved) == TYPE_ARRAY:
-		return (saved as Array).duplicate()
-	return []
-
-
-## Выдать товар за SKU. Возвращает текстовый суффикс для статуса.
-## Гранты описаны в Config.iap_grants; restore использует _grant_restored_iap().
-func _grant_iap(sku: String, first_purchase: bool) -> String:
-	var table = Config.get_value("iap_grants")
-	if typeof(table) != TYPE_DICTIONARY:
-		return ""
-	var raw = (table as Dictionary).get(sku)
-	if typeof(raw) != TYPE_DICTIONARY:
-		return ""
-	var grant: Dictionary = raw
-	if bool(grant.get("once", false)) and not first_purchase:
-		return ""
-	var parts := PackedStringArray()
-	var gems := int(grant.get("gems", 0))
-	if gems > 0:
-		Wallet.add_gems(gems)
-		parts.append(TranslationServer.translate("+%d гемов") % gems)
-	var coins := int(grant.get("coins", 0))
-	if coins > 0:
-		Wallet.add_coins(coins)
-		parts.append(TranslationServer.translate("+%d монет") % coins)
-	var energy := int(grant.get("energy", 0))
-	if energy > 0:
-		Energy.add(energy)
-		parts.append(TranslationServer.translate("+%d энергии") % energy)
-	var cat := String(grant.get("cat", ""))
-	if not cat.is_empty() and Meta.grant_cat(cat):
-		parts.append("кот открыт")
-	if parts.is_empty():
-		return ""
-	return " (%s)" % ", ".join(parts)
-
+	_toast(TranslationServer.translate("Восстановлено покупок: %d") % skus.size(), "success")
 
 func _toast(text: String, kind := "info", icon: Texture2D = null) -> void:
 	toast_requested.emit(text, kind, icon)

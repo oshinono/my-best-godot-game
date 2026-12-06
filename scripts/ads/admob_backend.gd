@@ -55,11 +55,29 @@ func show_rewarded(on_reward: Callable, on_error: Callable) -> void:
 	if _rewarded == null:
 		on_error.call("no_ad_loaded")
 		return
+	var result: Array[RewardItem] = []
 	var listener := OnUserEarnedRewardListener.new()
 	listener.on_user_earned_reward = func(item: RewardItem) -> void:
-		on_reward.call(int(item.amount), String(item.type))
+		if result.is_empty():
+			result.append(item)
 	var ad := _rewarded
-	_rewarded = null
+	ad.full_screen_content_callback.on_ad_dismissed_full_screen_content = func() -> void:
+		if _rewarded != ad:
+			return
+		_rewarded = null
+		ad.full_screen_content_callback = FullScreenContentCallback.new()
+		ad.destroy()
+		if result.is_empty():
+			on_error.call("ad_dismissed")
+		else:
+			on_reward.call(int(result[0].amount), String(result[0].type))
+	ad.full_screen_content_callback.on_ad_failed_to_show_full_screen_content = func(_error: AdError) -> void:
+		if _rewarded != ad:
+			return
+		_rewarded = null
+		ad.full_screen_content_callback = FullScreenContentCallback.new()
+		ad.destroy()
+		on_error.call("show_failed")
 	ad.show(listener)
 
 

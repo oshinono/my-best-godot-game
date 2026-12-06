@@ -46,19 +46,32 @@ func is_max_level() -> bool:
 func add_xp(amount: int) -> int:
 	if amount <= 0:
 		return 0
-	xp += amount
 	var previous := level
-	while not is_max_level() and xp >= xp_next():
-		xp -= xp_next()
-		level += 1
-	if is_max_level():
-		xp = 0
+	var changes := xp_grant_changes(amount)
+	level = changes.cafe_level
+	xp = changes.xp
 	_persist()
 	xp_changed.emit(xp, xp_next())
 	if level != previous:
 		level_changed.emit(level, previous)
 	return level - previous
 
+
+func xp_grant_changes(amount: int) -> Dictionary:
+	var next_level := level
+	var next_xp := xp + maxi(0, amount)
+	while next_level < _max_level and next_xp >= xp_next(next_level):
+		next_xp -= xp_next(next_level)
+		next_level += 1
+	return {"cafe_level": next_level, "xp": 0 if next_level >= _max_level else next_xp}
+
+func sync_grant() -> void:
+	var previous := level
+	level = int(SaveManager.get_value("cafe_level"))
+	xp = int(SaveManager.get_value("xp"))
+	xp_changed.emit(xp, xp_next())
+	if level != previous:
+		level_changed.emit(level, previous)
 
 func progress_ratio() -> float:
 	if is_max_level():

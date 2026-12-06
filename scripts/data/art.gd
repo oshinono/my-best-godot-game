@@ -36,8 +36,8 @@ static func item_texture(chain: StringName, level: int) -> Texture2D:
 	var folder := ITEM_DIR % String(chain)
 	var file := String(chain)
 	var candidates := [
-		folder + "%s_%02d.png" % [file, level],
 		folder + "%s_%d.png" % [file, level],
+		folder + "%s_%02d.png" % [file, level],
 	]
 
 	var found: Texture2D = null

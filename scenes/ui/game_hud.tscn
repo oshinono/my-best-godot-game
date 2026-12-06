@@ -5,9 +5,14 @@
 [ext_resource type="Texture2D" path="res://assets/ui/theme/icon_energy_main.png" id="4_r"]
 [ext_resource type="Texture2D" path="res://assets/ui/theme/icon_coin_main.png" id="5_r"]
 [ext_resource type="Texture2D" path="res://assets/ui/theme/icon_gem_main.png" id="6_r"]
-[ext_resource type="Texture2D" path="res://assets/ui/theme/icon_settings.png" id="7_r"]
-[ext_resource type="Texture2D" path="res://assets/ui/theme/icon_menu.png" id="8_r"]
 [ext_resource type="Texture2D" path="res://assets/ui/theme/notif_dot.png" id="9_r"]
+[ext_resource type="Texture2D" path="res://assets/ui/theme/icon_case.png" id="11_r"]
+[ext_resource type="Texture2D" path="res://assets/ui/hud/icon_star_lvl.png" id="12_r"]
+[ext_resource type="Texture2D" path="res://assets/ui/hud/btn_cafe_green.png" id="13_r"]
+[ext_resource type="Texture2D" path="res://assets/ui/hud/nav_cats.png" id="14_r"]
+[ext_resource type="Texture2D" path="res://assets/ui/hud/nav_daily.png" id="15_r"]
+[ext_resource type="Texture2D" path="res://assets/ui/hud/nav_pass.png" id="16_r"]
+[ext_resource type="Texture2D" path="res://assets/ui/hud/nav_settings.png" id="17_r"]
 
 [node name="GameHUD" type="Control"]
 layout_mode = 3
@@ -18,6 +23,18 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("1_r")
+
+[node name="BaristaTap" type="TextureButton" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchor_left = 0.20
+anchor_top = 0.14
+anchor_right = 0.44
+anchor_bottom = 0.34
+grow_horizontal = 2
+grow_vertical = 2
+accessibility_name = "Коты"
+tooltip_text = "Коты"
 
 [node name="Safe" type="MarginContainer" parent="."]
 unique_name_in_owner = true
@@ -32,58 +49,65 @@ mouse_filter = 2
 [node name="Layout" type="VBoxContainer" parent="Safe"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 14
+theme_override_constants/separation = 10
 
 [node name="Top" type="HBoxContainer" parent="Safe/Layout"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 8
 
 [node name="Badge" type="Control" parent="Safe/Layout/Top"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(76, 76)
+custom_minimum_size = Vector2(146, 68)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
 
-[node name="LevelButton" type="Button" parent="Safe/Layout/Top/Badge"]
-unique_name_in_owner = true
+[node name="XpBg" type="Panel" parent="Safe/Layout/Top/Badge"]
 layout_mode = 1
-anchors_preset = 15
+anchor_left = 0.28
+anchor_top = 0.20
 anchor_right = 1.0
-anchor_bottom = 1.0
+anchor_bottom = 0.80
 grow_horizontal = 2
 grow_vertical = 2
-theme_type_variation = &"BadgeButton"
+mouse_filter = 2
+theme_type_variation = &"WalletSurface"
 
 [node name="XpBar" type="ProgressBar" parent="Safe/Layout/Top/Badge"]
 unique_name_in_owner = true
 layout_mode = 1
-anchor_left = 0.12
-anchor_top = 1.0
-anchor_right = 0.88
-anchor_bottom = 1.0
-offset_top = -8.0
-offset_bottom = 6.0
+anchor_left = 0.36
+anchor_top = 0.30
+anchor_right = 0.94
+anchor_bottom = 0.70
 grow_horizontal = 2
-grow_vertical = 0
+grow_vertical = 2
 mouse_filter = 2
 theme_type_variation = &"EventBar"
 max_value = 1.0
 step = 0.0
 show_percentage = false
 
+[node name="StarIcon" type="TextureRect" parent="Safe/Layout/Top/Badge"]
+layout_mode = 1
+anchor_bottom = 1.0
+offset_right = 68.0
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("12_r")
+expand_mode = 1
+stretch_mode = 5
+
 [node name="Level" type="Label" parent="Safe/Layout/Top/Badge"]
 unique_name_in_owner = true
 layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
 anchor_bottom = 1.0
-grow_horizontal = 2
+offset_right = 68.0
 grow_vertical = 2
 theme_type_variation = &"TitleLabel"
-theme_override_colors/font_color = Color(1, 1, 1, 1)
-theme_override_colors/font_outline_color = Color(0.106, 0.247, 0.478, 1)
+theme_override_colors/font_color = Color(1, 0.992, 0.965, 1)
+theme_override_colors/font_outline_color = Color(0.29, 0.165, 0.078, 1)
 theme_override_constants/outline_size = 6
 theme_override_font_sizes/font_size = 34
 text = "1"
@@ -91,18 +115,28 @@ mouse_filter = 2
 horizontal_alignment = 1
 vertical_alignment = 1
 
+[node name="LevelButton" type="TextureButton" parent="Safe/Layout/Top/Badge"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
 [node name="Bars" type="HBoxContainer" parent="Safe/Layout/Top"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
 mouse_filter = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 6
 alignment = 1
 
 [node name="EnergyBar" parent="Safe/Layout/Top/Bars" instance=ExtResource("2_r")]
 unique_name_in_owner = true
 layout_mode = 2
 icon = ExtResource("4_r")
+denominator = 100
 
 [node name="CoinBar" parent="Safe/Layout/Top/Bars" instance=ExtResource("2_r")]
 unique_name_in_owner = true
@@ -116,76 +150,209 @@ icon = ExtResource("6_r")
 
 [node name="OrderStrip" type="ScrollContainer" parent="Safe/Layout"]
 layout_mode = 2
-custom_minimum_size = Vector2(0, 100)
+custom_minimum_size = Vector2(0, 126)
 vertical_scroll_mode = 0
 horizontal_scroll_mode = 3
+scroll_horizontal_by_default = true
+scroll_deadzone = 12
 
-[node name="Orders" type="GridContainer" parent="Safe/Layout/OrderStrip"]
+[node name="Orders" type="HBoxContainer" parent="Safe/Layout/OrderStrip"]
 unique_name_in_owner = true
 layout_mode = 2
-size_flags_horizontal = 6
-size_flags_vertical = 4
+size_flags_horizontal = 10
+size_flags_vertical = 3
 mouse_filter = 2
-theme_override_constants/h_separation = 12
+theme_override_constants/separation = 12
 
 [node name="MiddleSpacer" type="Control" parent="Safe/Layout"]
 layout_mode = 2
 size_flags_vertical = 3
 mouse_filter = 2
 
-[node name="Bottom" type="HBoxContainer" parent="Safe/Layout"]
+[node name="Bottom" type="VBoxContainer" parent="Safe/Layout"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="QuickRow" type="HBoxContainer" parent="Safe/Layout/Bottom"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 10
 
-[node name="Settings" type="Button" parent="Safe/Layout/Bottom"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(88, 88)
+[node name="CasesBox" type="VBoxContainer" parent="Safe/Layout/Bottom/QuickRow"]
 layout_mode = 2
 size_flags_vertical = 8
-theme_type_variation = &"SquareButton"
-icon = ExtResource("7_r")
-expand_icon = true
-text = "Настройки"
-icon_alignment = 1
-vertical_icon_alignment = 0
+mouse_filter = 2
+theme_override_constants/separation = 2
 
-[node name="Menu" type="Button" parent="Safe/Layout/Bottom"]
+[node name="Cases" type="TextureButton" parent="Safe/Layout/Bottom/QuickRow/CasesBox"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(88, 88)
+custom_minimum_size = Vector2(114, 114)
+layout_mode = 2
+size_flags_horizontal = 4
+texture_normal = ExtResource("11_r")
+ignore_texture_size = true
+stretch_mode = 5
+accessibility_name = "Кейсы"
+tooltip_text = "Кейсы"
+
+[node name="CasesLabel" type="Label" parent="Safe/Layout/Bottom/QuickRow/CasesBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.992, 0.965, 1)
+theme_override_colors/font_outline_color = Color(0.29, 0.165, 0.078, 1)
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 22
+text = "Кейсы"
+horizontal_alignment = 1
+mouse_filter = 2
+
+[node name="QuickSpacer" type="Control" parent="Safe/Layout/Bottom/QuickRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="PlayBox" type="VBoxContainer" parent="Safe/Layout/Bottom/QuickRow"]
 layout_mode = 2
 size_flags_vertical = 8
-theme_type_variation = &"SquareButton"
-icon = ExtResource("8_r")
-expand_icon = true
-text = "Меню"
-icon_alignment = 1
-vertical_icon_alignment = 0
+mouse_filter = 2
+theme_override_constants/separation = 2
 
-[node name="Notif" type="TextureRect" parent="Safe/Layout/Bottom/Menu"]
+[node name="Play" type="TextureButton" parent="Safe/Layout/Bottom/QuickRow/PlayBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(118, 118)
+layout_mode = 2
+size_flags_horizontal = 4
+texture_normal = ExtResource("13_r")
+ignore_texture_size = true
+stretch_mode = 5
+accessibility_name = "Кофейня"
+tooltip_text = "Кофейня"
+
+[node name="PlayLabel" type="Label" parent="Safe/Layout/Bottom/QuickRow/PlayBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.992, 0.965, 1)
+theme_override_colors/font_outline_color = Color(0.29, 0.165, 0.078, 1)
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 22
+text = "Кофейня"
+horizontal_alignment = 1
+mouse_filter = 2
+
+[node name="DockCenter" type="CenterContainer" parent="Safe/Layout/Bottom"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="DockPanel" type="PanelContainer" parent="Safe/Layout/Bottom/DockCenter"]
+layout_mode = 2
+theme_type_variation = &"MainDock"
+
+[node name="DockRow" type="HBoxContainer" parent="Safe/Layout/Bottom/DockCenter/DockPanel"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="CatsCol" type="VBoxContainer" parent="Safe/Layout/Bottom/DockCenter/DockPanel/DockRow"]
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="Menu" type="TextureButton" parent="Safe/Layout/Bottom/DockCenter/DockPanel/DockRow/CatsCol"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(72, 72)
+layout_mode = 2
+size_flags_horizontal = 4
+texture_normal = ExtResource("14_r")
+ignore_texture_size = true
+stretch_mode = 5
+accessibility_name = "Коты"
+tooltip_text = "Коты"
+
+[node name="Label" type="Label" parent="Safe/Layout/Bottom/DockCenter/DockPanel/DockRow/CatsCol"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.29, 0.165, 0.078, 1)
+theme_override_font_sizes/font_size = 15
+text = "Коты"
+horizontal_alignment = 1
+mouse_filter = 2
+
+[node name="DailyCol" type="VBoxContainer" parent="Safe/Layout/Bottom/DockCenter/DockPanel/DockRow"]
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="Daily" type="TextureButton" parent="Safe/Layout/Bottom/DockCenter/DockPanel/DockRow/DailyCol"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(72, 72)
+layout_mode = 2
+size_flags_horizontal = 4
+texture_normal = ExtResource("15_r")
+ignore_texture_size = true
+stretch_mode = 5
+accessibility_name = "Ежедневные"
+tooltip_text = "Ежедневные"
+
+[node name="Notif" type="TextureRect" parent="Safe/Layout/Bottom/DockCenter/DockPanel/DockRow/DailyCol/Daily"]
 unique_name_in_owner = true
 layout_mode = 1
 anchor_left = 1.0
 anchor_right = 1.0
 offset_left = -18.0
-offset_top = -6.0
+offset_top = -4.0
 offset_right = 6.0
-offset_bottom = 18.0
+offset_bottom = 20.0
 grow_horizontal = 0
 mouse_filter = 2
 texture = ExtResource("9_r")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="BottomSpacer" type="Control" parent="Safe/Layout/Bottom"]
+[node name="Label" type="Label" parent="Safe/Layout/Bottom/DockCenter/DockPanel/DockRow/DailyCol"]
 layout_mode = 2
-size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.29, 0.165, 0.078, 1)
+theme_override_font_sizes/font_size = 15
+text = "Ежедневные"
+horizontal_alignment = 1
 mouse_filter = 2
 
-[node name="Play" type="Button" parent="Safe/Layout/Bottom"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(216, 104)
+[node name="PassCol" type="VBoxContainer" parent="Safe/Layout/Bottom/DockCenter/DockPanel/DockRow"]
 layout_mode = 2
-size_flags_vertical = 8
-theme_type_variation = &"PrimaryButton"
-text = "Кофейня"
+theme_override_constants/separation = 3
+
+[node name="Pass" type="TextureButton" parent="Safe/Layout/Bottom/DockCenter/DockPanel/DockRow/PassCol"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(72, 72)
+layout_mode = 2
+size_flags_horizontal = 4
+texture_normal = ExtResource("16_r")
+ignore_texture_size = true
+stretch_mode = 5
+accessibility_name = "Пропуск"
+tooltip_text = "Пропуск"
+
+[node name="Label" type="Label" parent="Safe/Layout/Bottom/DockCenter/DockPanel/DockRow/PassCol"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.29, 0.165, 0.078, 1)
+theme_override_font_sizes/font_size = 15
+text = "Пропуск"
+horizontal_alignment = 1
+mouse_filter = 2
+
+[node name="SettingsCol" type="VBoxContainer" parent="Safe/Layout/Bottom/DockCenter/DockPanel/DockRow"]
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="Settings" type="TextureButton" parent="Safe/Layout/Bottom/DockCenter/DockPanel/DockRow/SettingsCol"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(72, 72)
+layout_mode = 2
+size_flags_horizontal = 4
+texture_normal = ExtResource("17_r")
+ignore_texture_size = true
+stretch_mode = 5
+accessibility_name = "Настройки"
+tooltip_text = "Настройки"
+
+[node name="Label" type="Label" parent="Safe/Layout/Bottom/DockCenter/DockPanel/DockRow/SettingsCol"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.29, 0.165, 0.078, 1)
+theme_override_font_sizes/font_size = 15
+text = "Настройки"
+horizontal_alignment = 1
+mouse_filter = 2

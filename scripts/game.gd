@@ -9,7 +9,7 @@ extends Node2D
 ## drag в _unhandled_input.
 
 ## Самопроверка и файловый лог запуска (scripts/dev/selftest.gd): только в
-## debug-сборке и только по запросу — настройка dev/selftest/enabled или --selftest.
+## запуске проекта редакторной сборкой с явным флагом --selftest.
 const SELFTEST := preload("res://scripts/dev/selftest.gd")
 ## Менеджер заказов берём через preload, а не через глобальный class_name:
 ## global_script_class_cache.cfg обновляется только импортом (редактор), и без
@@ -54,7 +54,6 @@ const MERGE_COLORS := {
 @onready var _hud = %GameHUD
 ## Отклик: полёты монет/предметов, частицы, тосты (scripts/ui/fx_layer.gd).
 @onready var _fx: CanvasLayer = $Fx
-## Окно нового уровня (scenes/ui/level_up.tscn).
 ## Меню действий по тапу на предмет (scenes/ui/item_actions.tscn).
 @onready var _item_actions: CanvasLayer = $ItemActions
 @onready var _orders: ORDER_MANAGER = $Orders
@@ -62,6 +61,7 @@ const MERGE_COLORS := {
 ## Попапы: экран энергии (docs/GDD.md §6) и настройки тестового билда (§20).
 @onready var _energy_popup: CanvasLayer = $EnergyPopup
 @onready var _settings_popup: CanvasLayer = $SettingsPopup
+@onready var _developer_popup: CanvasLayer = $DeveloperPopup
 @onready var _meta_popup: CanvasLayer = $MetaPopup
 ## Экран кофейни (изометрия) — открывается кнопкой ▶ в нижнем ряду.
 @onready var _cafe_view: CanvasLayer = $CafeView
@@ -77,8 +77,6 @@ var _last_input_ms := 0
 var _action_cell: int = -1
 ## Выполнено заказов всего (условие открытия котов, GDD §8.2), ключ сейва orders_done.
 var _orders_done: int = 0
-## Лимит применений бустера за сессию (docs/GDD.md §18): kind → сколько раз уже применили.
-var _booster_used: Dictionary = {}
 var _selftesting: bool = false
 ## Идёт сброс прогресса: старая сцена не должна записать своё поле в свежий сейв.
 var _resetting := false
@@ -91,6 +89,8 @@ var _bonus_running := false
 var _day := -1
 var _tutorial_pointer: TextureRect
 var _tutorial_tween: Tween
+var _tour: CanvasLayer
+const BOSS_SHEET := "res://assets/ui/onboarding/boss_sheet.webp"
 
 
 func _ready() -> void:
@@ -134,6 +134,8 @@ func _ready() -> void:
 
 	_last_input_ms = Time.get_ticks_msec()
 	Analytics.log_event("game_opened")
+	if not SaveManager.get_value("ftue_opened", false):
+		_show_tour("welcome", "Нажмите на генератор, чтобы получить предмет. Это тратит энергию.")
 	_ftue_step("opened")
 	SELFTEST.log_step("ready: done")
 
@@ -199,25 +201,31 @@ func _show_merge_pointer(pair: Vector2i) -> void:
 	pointer.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	pointer.size = Vector2(180, 180)
 	_hud.add_child(pointer)
-	var start: Vector2 = _board.to_global(_board.cell_center(pair.x))
-	var end: Vector2 = _board.to_global(_board.cell_center(pair.y))
-	pointer.position = start - pointer.size * 0.5
 	var rest := preload("res://assets/ui/theme/hand_pointer_1.png")
-	pointer.texture = rest
+	var drag := preload("res://assets/ui/theme/hand_pointer_2.png")
+	var drop := preload("res://assets/ui/theme/hand_pointer_3.png")
+	var pose := func(progress: float, texture: Texture2D, tip: Vector2) -> void:
+		pointer.texture = texture
+		var start: Vector2 = _board.to_global(_board.cell_center(pair.x))
+		var end: Vector2 = _board.to_global(_board.cell_center(pair.y))
+		var pixels := texture.get_size()
+		var fitted := pixels * minf(pointer.size.x / pixels.x, pointer.size.y / pixels.y)
+		pointer.global_position = start.lerp(end, progress) - (pointer.size - fitted) / 2.0 - fitted * tip
+	var rest_tip := Vector2(0.614, 0.828)
+	var drag_tip := Vector2(0.550, 0.896)
+	var drop_tip := Vector2(0.708, 0.859)
+	pose.call(0.0, rest, rest_tip)
 	pointer.modulate.a = 0.0
 	pointer.create_tween().tween_property(pointer, "modulate:a", 1.0, 0.35).set_trans(Tween.TRANS_SINE)
-	var tween := pointer.create_tween().set_loops().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	var tween := pointer.create_tween().set_loops()
 	_tutorial_tween = tween
-	tween.tween_interval(0.4)
-	tween.tween_callback(pointer.set_texture.bind(preload("res://assets/ui/theme/hand_pointer_2.png")))
-	tween.tween_property(pointer, "position", end - pointer.size * 0.5, 0.8)
-	tween.tween_callback(pointer.set_texture.bind(preload("res://assets/ui/theme/hand_pointer_3.png")))
-	tween.tween_interval(0.4)
-	tween.tween_callback(pointer.set_texture.bind(rest))
-	tween.tween_property(pointer, "position", start - pointer.size * 0.5, 0.8)
+	tween.tween_method(pose.bind(rest, rest_tip), 0.0, 0.0, 0.4)
+	tween.tween_method(pose.bind(drag, drag_tip), 0.0, 1.0, 0.8).set_trans(Tween.TRANS_SINE)
+	tween.tween_method(pose.bind(drop, drop_tip), 1.0, 1.0, 0.4)
+	tween.tween_method(pose.bind(rest, rest_tip), 1.0, 0.0, 0.8).set_trans(Tween.TRANS_SINE)
 
 func _any_overlay_open() -> bool:
-	for layer in [_choices, _energy_popup, _settings_popup, _meta_popup, _cafe_view, _item_actions,
+	for layer in [_currency_shop, _energy_popup, _developer_popup, _settings_popup, _meta_popup, _cafe_view, _item_actions,
 			_chain_popup, _decor_shop]:
 		if layer != null and (layer as CanvasLayer).visible:
 			return true
@@ -249,14 +257,10 @@ func _notification(what: int) -> void:
 ## «Назад» (Android): закрыть верхний открытый экран; на главном — сохранить
 ## и выйти. Порядок — сверху вниз по слоям (магазин мебели лежит поверх кофейни).
 func _on_back() -> void:
-	if _board != null and _board.take_target:
-		_cancel_hammer_aim()
-		_notify("Хаммер отменён", "info")
-		return
 	if _item_actions != null and _item_actions.visible:
 		_close_item_actions()
 		return
-	for layer in [_choices, _decor_shop, _chain_popup,
+	for layer in [_developer_popup, _currency_shop, _decor_shop, _chain_popup,
 			_energy_popup, _settings_popup, _meta_popup, _cafe_view]:
 		if layer != null and (layer as CanvasLayer).visible:
 			layer.close()
@@ -283,7 +287,6 @@ func _connect_board() -> void:
 	_board.board_filled.connect(_on_board_filled)
 	_board.invalid_drop.connect(_on_invalid_drop)
 	_board.item_sold.connect(_on_item_sold)
-	_board.booster_target_picked.connect(_on_booster_target)
 	_board.item_tapped.connect(_on_item_tapped)
 	_board.contents_changed.connect(_queue_orders_refresh)
 	# Любое изменение поля (и перестановка) — отложенная запись сейва.
@@ -343,13 +346,14 @@ func _reroll_cost() -> int:
 	return int(_cfg_num("order_reroll_cost_gems", 5.0))
 
 
-@onready var _choices = preload("res://scenes/ui/choice_popup.tscn").instantiate()
+@onready var _currency_shop = preload("res://scenes/ui/currency_shop.tscn").instantiate()
 
 func _connect_hud() -> void:
-	add_child(_choices)
-	_choices.barista_selected.connect(_orders.set_active_barista)
-	_settings_popup.barista_requested.connect(func() -> void:
-		_choices.open_baristas(_orders.active_barista(), _orders.barista_cats()))
+	add_child(_currency_shop)
+	_meta_popup.barista_selected.connect(_orders.set_active_barista)
+	_settings_popup.tour_requested.connect(_restart_tour)
+	for layer in [_currency_shop, _meta_popup, _settings_popup, _cafe_view]:
+		layer.closed.connect(_dismiss_tour)
 	# HUD — сцена scenes/ui/game_hud.tscn на контейнерах: шапка, заказы, статус,
 	# область поля, генераторы, нижний ряд. Сама держит safe area и не ловит
 	# ввод в области поля (mouse_filter = IGNORE), поэтому поле кликабельно.
@@ -357,7 +361,12 @@ func _connect_hud() -> void:
 	_hud.energy_plus_pressed.connect(_on_hud_energy_plus_pressed)
 	_hud.currency_pressed.connect(_open_currency_shop)
 	_hud.settings_pressed.connect(_on_settings_pressed)
-	_hud.menu_pressed.connect(_on_meta_pressed)
+	_hud.menu_pressed.connect(func() -> void: _meta_popup.open_tab(2))
+	_hud.daily_pressed.connect(func() -> void: _meta_popup.open_tab(1))
+	_hud.pass_pressed.connect(func() -> void: _meta_popup.open_tab(0))
+	_hud.cases_pressed.connect(func() -> void:
+		_meta_popup.open_cases()
+		_show_tour("cases", "На седьмой день ежедневных наград получите ключ от кейса."))
 	_hud.play_pressed.connect(_on_hud_play_pressed)
 	# Поле (Node2D) вписывается в область %BoardArea: контейнеры HUD решают,
 	# сколько места ему осталось между заказами и нижним рядом кнопок.
@@ -382,16 +391,15 @@ func _on_board_area_changed(rect: Rect2) -> void:
 func _connect_popups() -> void:
 	_energy_popup.rewarded_requested.connect(_monetization.request_rewarded_energy)
 
-	_settings_popup.sell_all_requested.connect(_on_sell_all)
-	_settings_popup.reset_requested.connect(_on_reset_progress)
-	_settings_popup.technospike_action.connect(_monetization.technospike)
-	## Бустеры переехали из HUD в настройки (нижняя полоса убрана).
-	_settings_popup.booster_requested.connect(_on_booster_pressed)
+	_settings_popup.dev_tools_requested.connect(_developer_popup.open)
+	_developer_popup.sell_all_requested.connect(_on_sell_all)
+	_developer_popup.reset_requested.connect(_on_reset_progress)
+	_developer_popup.technospike_action.connect(_monetization.technospike)
+	_developer_popup.dev_grant_requested.connect(_on_dev_grant)
 
 	_meta_popup.daily_claim_requested.connect(_on_daily_claim)
 
 	_cafe_view.decor_place_requested.connect(_on_decor_place)
-	_cafe_view.decor_rotate_requested.connect(_on_decor_rotate)
 	_cafe_view.decor_remove_requested.connect(_on_decor_remove)
 	_cafe_view.closed.connect(_on_cafe_closed)
 	_cafe_view.shop_requested.connect(_open_decor_shop)
@@ -457,7 +465,6 @@ func _refresh_hud() -> void:
 	if _hud != null:
 		_hud.set_coins(Wallet.coins())
 		_hud.set_gems(Wallet.gems())
-	_refresh_boosters()
 	_refresh_progress()
 	_push_analytics_state()
 
@@ -474,7 +481,6 @@ func _push_analytics_state() -> void:
 		"xp": Progress.xp,
 		"board_cells": _board.cell_count(),
 		"order_slots": Progress.order_slots(),
-		"boosters_used": _booster_used.size(),
 	})
 
 
@@ -508,150 +514,17 @@ func _refresh_progress() -> void:
 		_hud.set_xp(Progress.progress_ratio())
 
 
-## Бустеры живут в попапе настроек (нижняя полоса HUD убрана): состояние уезжает
-## туда словарём kind → {text, enabled}.
-func _refresh_boosters() -> void:
-	if _settings_popup == null:
-		return
-	var limit := int(_cfg_num("booster_per_session_limit", 1.0))
-	var info := {}
-	for kind in ["hammer", "shuffle", "magnet"]:
-		var cost := _booster_cost(kind)
-		var used_up := limit > 0 and int(_booster_used.get(kind, 0)) >= limit
-		info[kind] = {
-			"text": "Использован" if used_up else tr("%d гемов") % cost,
-			"enabled": not used_up and Wallet.gems() >= cost,
-		}
-	_settings_popup.refresh_boosters(info)
-
-
-func _booster_cost(kind: String) -> int:
-	match kind:
-		"hammer":
-			return int(_cfg_num("booster_hammer_gems", 5.0))
-		"shuffle":
-			return int(_cfg_num("booster_shuffle_gems", 10.0))
-		"magnet":
-			return int(_cfg_num("booster_magnet_gems", 15.0))
-	return 0
-
-
 func _refresh_energy() -> void:
 	if _hud != null:
-		_hud.set_energy(Energy.current())
+		_hud.set_energy(Energy.current(), Energy.maximum)
 
 
-# Игровые уведомления не рисуются поверх поля.
-func _notify(_text: String, _kind := "info", _icon: Texture2D = null) -> void:
-	pass
+func _notify(text: String, kind := "info", icon: Texture2D = null) -> void:
+	if _selftesting or _fx == null:
+		return
+	_fx.toast(text, kind, icon)
 
 # --- Обработчики -------------------------------------------------------------
-
-func _on_booster_pressed(kind: String) -> void:
-	if _board == null:
-		return
-	var limit := int(_cfg_num("booster_per_session_limit", 1.0))
-	if limit > 0 and int(_booster_used.get(kind, 0)) >= limit:
-		Haptics.selection(HAPTICS.Strength.MEDIUM)
-		_notify("Этот бустер уже использован в сессии", "error")
-		return
-	var cost := _booster_cost(kind)
-
-	if kind == "hammer":
-		# Гемы не списываем до выбора цели: отмена/уход в меню не должны стоить денег.
-		if Wallet.gems() < cost:
-			Haptics.selection(HAPTICS.Strength.MEDIUM)
-			_notify(TranslationServer.translate("Не хватает гемов: нужно %d") % cost, "error", GEM_ICON)
-			return
-		_board.take_target = true
-		Haptics.selection(HAPTICS.Strength.LIGHT)
-		_notify("Хаммер: тапни предмет, чтобы убрать", "info")
-		return
-
-	if not Wallet.spend_gems(cost):
-		Haptics.selection(HAPTICS.Strength.MEDIUM)
-		_notify(TranslationServer.translate("Не хватает гемов: нужно %d") % cost, "error", GEM_ICON)
-		return
-
-	var applied := false
-	match kind:
-		"shuffle":
-			applied = _board.shuffle()
-			if applied:
-				_notify("Поле перемешано", "success")
-			else:
-				_notify("Нечего перемешивать", "error")
-		"magnet":
-			var chain := _magnet_chain()
-			var count := int(_cfg_num("booster_magnet_count", 3.0))
-			var placed := 0
-			for i in count:
-				if _board.spawn(chain, 1):
-					placed += 1
-			applied = placed > 0
-			_notify(TranslationServer.translate("Магнит: +%d %s") % [placed, _plural(placed, "предмет", "предмета", "предметов")], "success")
-
-	if not applied:
-		# Эффекта не было — возвращаем гемы.
-		Haptics.selection(HAPTICS.Strength.LIGHT)
-		Wallet.add_gems(cost)
-		return
-
-	Haptics.selection(HAPTICS.Strength.MEDIUM)
-	_booster_used[kind] = int(_booster_used.get(kind, 0)) + 1
-	Analytics.log_event("booster_used", {"kind": kind, "cost": cost})
-	_refresh_boosters()
-	# Шафл переставляет предметы без сигналов поля — сохранение просим сами.
-	SaveManager.request_save()
-
-
-## Хаммер выбрал цель. cell < 0 — тап мимо предмета: просто снимаем прицел.
-func _on_booster_target(cell: int) -> void:
-	if cell < 0:
-		Haptics.selection(HAPTICS.Strength.LIGHT)
-		_notify("Хаммер отменён", "info")
-		return
-	var target_item := _board.item_at(cell)
-	if target_item != null and target_item.is_generator():
-		Haptics.selection(HAPTICS.Strength.LIGHT)
-		_notify("Генератор молотком не убрать", "error")
-		return
-	var cost := _booster_cost("hammer")
-	if not Wallet.spend_gems(cost):
-		Haptics.selection(HAPTICS.Strength.MEDIUM)
-		_notify(TranslationServer.translate("Не хватает гемов: нужно %d") % cost, "error", GEM_ICON)
-		return
-	Haptics.selection()
-	_board.remove_at_cell(cell)
-	_booster_used["hammer"] = int(_booster_used.get("hammer", 0)) + 1
-	Analytics.log_event("booster_used", {"kind": "hammer", "cost": cost})
-	Analytics.log_event("booster_target", {"kind": "hammer", "cell": cell})
-	_notify("Хаммер: предмет убран", "success")
-	_refresh_boosters()
-
-
-## Снять прицел хаммера при открытии любого модального экрана.
-func _cancel_hammer_aim() -> void:
-	if _board != null:
-		_board.cancel_take_target()
-
-
-## Магнит даёт предметы той цепочки, которую сейчас просят заказы.
-func _magnet_chain() -> StringName:
-	for order in _orders.orders():
-		for req in (order as Dictionary).get("items", []):
-			var chain := StringName(String(req.get("chain", "")))
-			if Progress.is_generator_unlocked(chain):
-				return chain
-	return _first_unlocked_chain()
-
-
-func _first_unlocked_chain() -> StringName:
-	for chain in Chains.all_chains():
-		if Progress.is_generator_unlocked(chain):
-			return chain
-	return Chains.COFFEE
-
 
 ## Тап по генератору на поле: L1 его цепочки (иногда L2) в ближайшую
 ## свободную клетку. Тратит энергию и заряд; без зарядов генератор отдыхает.
@@ -672,7 +545,7 @@ func _on_generator_tapped(cell: int) -> void:
 		return
 	# Не хватило — Energy шлёт energy_not_enough, экран энергии открывает
 	# _on_energy_not_enough (вибрация и аналитика там же).
-	if not Energy.spend(_generator_cost()):
+	if not _orders.take_free_energy() and not Energy.spend(_generator_cost()):
 		return
 	var target := Chains.generator_target(data.chain)
 	var level := 2 if randf() < Chains.gen_param("gen_bonus_chance", data.level, 0.0) else 1
@@ -687,6 +560,7 @@ func _on_generator_tapped(cell: int) -> void:
 	Haptics.selection()
 	_log_game_event("generator_tap", {"chain": String(target), "gen_level": data.level, "level": level})
 	_ftue_step("first_generator")
+	_show_tour("merge", "Перетащите предмет на такой же, чтобы объединить их.")
 	_refresh_energy()
 
 
@@ -727,6 +601,7 @@ func _on_items_merged(_from_cell: int, to_cell: int, chain: StringName, level: i
 	else:
 		_maybe_spawn_bubble(to_cell, chain, level)
 	_ftue_step("first_merge")
+	_show_tour("order", "Соберите нужные предметы и нажмите на карточку заказа.")
 
 
 ## «Пузырь»: после слияния высокого уровня иногда рядом всплывает копия —
@@ -849,17 +724,9 @@ func _on_action_chain() -> void:
 	_chain_popup.show_chain(node.data.chain, node.data.level, known)
 
 
-static func _item_icon(data: ItemData) -> Texture2D:
-	var chain := Chains.generator_target(data.chain) if Chains.is_generator(data.chain) else data.chain
-	var level := 1 if Chains.is_generator(data.chain) else data.level
-	var tex: Texture2D = ART.item_texture(chain, level)
-	return tex if tex != null else Placeholders.item_texture(chain, level)
-
-
 # --- Магазин мебели (scripts/ui/decor_shop.gd) ------------------------------
 
 func _open_decor_shop() -> void:
-	_cancel_hammer_aim()
 	Haptics.selection()
 	_decor_shop.open()
 
@@ -902,6 +769,9 @@ func _on_energy_changed(_value: int, _maximum: int) -> void:
 func _on_energy_not_enough(required: int, left: int) -> void:
 	Haptics.selection(HAPTICS.Strength.MEDIUM)
 	Analytics.log_event("energy_empty_shown", {"required": required, "left": left})
+	if not _energy_popup.visible:
+		_energy_popup.open()
+	_refresh_energy_popup_state()
 	_ftue_step("out_of_energy")
 
 
@@ -911,7 +781,7 @@ func _on_order_pressed(index: int) -> void:
 		Haptics.selection(HAPTICS.Strength.LIGHT)
 		_hud.shake_order(index)
 		return
-	var cat_bonus := Meta.cat_bonus()
+	var cat_bonus := Meta.cat_bonus(_orders.active_barista())
 	var coins := int(round(float(result.get("coins", 0)) * cat_bonus))
 	var xp := int(result.get("xp", 0))
 	var gems := int(result.get("gems", 0))
@@ -932,6 +802,8 @@ func _on_order_pressed(index: int) -> void:
 	if gems > 0:
 		_hud.hold_gems(reward_time)
 	get_tree().create_timer(0.4).timeout.connect(func() -> void:
+		if not is_instance_valid(_hud) or not is_instance_valid(_fx):
+			return
 		_hud.punch_order(index)
 		_fx.fly_many(COIN_ICON, card, _hud.coin_target(), coin_count, _hud.punch_coins, COIN_VFX_SIZE)
 		if gems > 0:
@@ -945,6 +817,7 @@ func _on_order_pressed(index: int) -> void:
 	if gems > 0:
 		Haptics.selection(HAPTICS.Strength.LIGHT)
 	_ftue_step("first_order")
+	_show_tour("progress", "Откройте бейдж уровня, чтобы забрать награды пропуска.")
 	_orders_done += 1
 	SaveManager.set_value("orders_done", _orders_done)
 	_check_cat_unlocks()
@@ -1061,7 +934,6 @@ func _on_coins_changed(value: int) -> void:
 func _on_gems_changed(value: int) -> void:
 	if _hud != null:
 		_hud.set_gems(value)
-	_refresh_boosters()
 	# Кнопки смены заказа за гемы: хватает ли теперь.
 	_queue_orders_refresh()
 
@@ -1069,61 +941,27 @@ func _on_gems_changed(value: int) -> void:
 # --- Настройки тестового билда (docs/GDD.md §20) -----------------------------
 
 func _on_settings_pressed() -> void:
-	_cancel_hammer_aim()
 	Haptics.selection()
 	_settings_popup.open()
-
-
-# --- Мета: попап, награды, коты (docs/GDD.md §8) -----------------------------
-
-## Кнопка «🐱»: попап меты (ежедневная награда, коты, декор).
-func _on_meta_pressed() -> void:
-	_cancel_hammer_aim()
-	Haptics.selection()
-	Analytics.log_event("shop_open")
-	_meta_popup.open()
+	_show_tour("settings", "Звук и вибрацию можно выключить в настройках.")
 
 
 # --- Кнопки нового HUD (scripts/ui/game_hud.gd) ------------------------------
 
-## Значок уровня: сколько XP до следующего уровня и что он откроет.
 func _on_hud_level_pressed() -> void:
 	Haptics.selection()
-	if Progress.is_max_level():
-		_notify(TranslationServer.translate("Уровень %d — максимальный") % Progress.level, "info")
-		return
-	var text := tr("Уровень %d · %d / %d XP") % [Progress.level, Progress.xp, Progress.xp_next()]
-	var next := _next_unlock_text()
-	if not next.is_empty():
-		text += "\n" + next
-	_notify(text, "info")
-
-
-## Ближайшая разблокировка генератора (или пусто, если все открыты).
-func _next_unlock_text() -> String:
-	var best_level := 0
-	var best_chain: StringName = &""
-	for chain in Chains.all_chains():
-		var need := Progress.generator_unlock_level(chain)
-		if need > Progress.level and (best_level == 0 or need < best_level):
-			best_level = need
-			best_chain = chain
-	if best_level == 0:
-		return ""
-	return TranslationServer.translate("Ур. %d: генератор «%s»") % [best_level, Chains.title(best_chain)]
-
+	_meta_popup.open_tab(0)
 
 ## ⚡+ : экран энергии (реклама за +15).
 func _on_hud_energy_plus_pressed() -> void:
-	_cancel_hammer_aim()
 	Haptics.selection()
 	_energy_popup.open()
 	_refresh_energy_popup_state()
 
 
 func _open_currency_shop(kind: String) -> void:
-	_cancel_hammer_aim()
-	_choices.open_shop(kind)
+	_currency_shop.open_shop(kind)
+	_show_tour("shop", "Проверяйте цену в магазине устройства перед оплатой.")
 
 
 ## ▶ btn_play: ведёт в изо-кафе. Генераторы переехали на поле прямоугольниками,
@@ -1144,12 +982,6 @@ func _on_daily_claim() -> void:
 	var coins := int(reward.get("coins", 0))
 	var gems := int(reward.get("gems", 0)) + int(result.get("gems", 0))
 	var energy := int(reward.get("energy", 0))
-	if coins > 0:
-		Wallet.add_coins(coins)
-	if gems > 0:
-		Wallet.add_gems(gems)
-	if energy > 0:
-		Energy.add(energy)
 	var cat_id := String(result.get("cat", ""))
 	if cat_id != "":
 		Haptics.selection(HAPTICS.Strength.HEAVY)
@@ -1174,51 +1006,24 @@ func _on_daily_claim() -> void:
 
 ## Поставить мебель в кофейне (docs/GDD.md §8.1): свободная расстановка по
 ## тайлам — drag из инвентаря или перенос уже стоящего предмета.
-func _on_decor_place(decor_id: String, tile: Vector2i, rot: int = 0) -> void:
-	var was_placed := Meta.is_placed(decor_id)
-	var result: Dictionary = Meta.place_decor(decor_id, tile, rot)
-	if not bool(result.get("ok", false)):
+func _on_decor_place(decor_id: String, tile: Vector2i) -> void:
+	var result: Dictionary = Meta.place_decor(decor_id, tile)
+	if not result.ok:
 		Haptics.selection(HAPTICS.Strength.MEDIUM)
-		_notify(_sentence(String(result.get("reason", ""))), "error")
-		return
-	var decor: Dictionary = META_DATA.decor(decor_id)
-	Haptics.selection()
-	if not was_placed:
-		_notify("%s → %s" % [META_DATA.decor_short(decor), String(result.get("room", ""))], "info")
-	_log_game_event("decor_placed", {
-		"decor": decor_id,
-		"tx": tile.x,
-		"ty": tile.y,
-		"room": String(result.get("room", "")),
-		"rot": int(result.get("rot", rot)),
-		"moved": was_placed,
-	})
-	_meta_popup.refresh()
-
-
-## Повернуть мебель на месте (GDD §8.1): поворот 0..3 = N/E/S/W.
-func _on_decor_rotate(decor_id: String) -> void:
-	if decor_id.is_empty():
-		return
-	var turn := (Meta.decor_rot(decor_id) + 1) % 4
-	var result: Dictionary = Meta.set_rotation(decor_id, turn)
-	if not bool(result.get("ok", false)):
-		Haptics.selection(HAPTICS.Strength.MEDIUM)
-		_notify(_sentence(String(result.get("reason", ""))), "error")
+		_cafe_view.show_placement_error(tr(result.reason))
 		return
 	Haptics.selection()
-	_log_game_event("decor_rotated", {"decor": decor_id, "rot": int(result.get("rot", turn))})
-
+	_log_game_event("decor_placed", {"decor": decor_id, "tx": tile.x, "ty": tile.y, "active": result.active})
 
 ## Из меты («🏠 Карта») открыть изометрическую кофейню.
 func _on_open_cafe() -> void:
 	if _cafe_view == null:
 		return
-	_cancel_hammer_aim()
 	_meta_popup.close()
 	Haptics.selection()
 	_log_game_event("shop_open", {"where": "cafe"})
 	_cafe_view.open()
+	_show_tour("cafe", "Купите мебель в магазине и перетащите её из инвентаря на пол.")
 	_set_main_screen_visible(false)
 
 
@@ -1281,6 +1086,8 @@ func _has_pending_cat() -> bool:
 ## без него цепочка встала бы до перезапуска. Тост — один общий, а не по
 ## тосту и струйке монет на каждый предмет.
 func _on_sell_all() -> void:
+	if not Config.is_dev_mode():
+		return
 	var sold := 0
 	var coins_before := Wallet.coins()
 	_bulk_selling = true
@@ -1302,10 +1109,22 @@ func _on_sell_all() -> void:
 
 
 ## Сброс прогресса для плейтеста: чистим save и перезагружаем сцену.
+func _on_dev_grant(kind: String, amount: int) -> void:
+	if not Config.is_dev_mode():
+		return
+	match kind:
+		"energy": Energy.add(amount)
+		"coins": Wallet.add_coins(amount)
+		"gems": Wallet.add_gems(amount)
+
 func _on_reset_progress() -> void:
+	if not Config.is_dev_mode():
+		return
 	_resetting = true
-	SaveManager.unregister_provider(_save_state)
-	SaveManager.reset()
+	if not SaveManager.reset():
+		_resetting = false
+		push_warning("SaveManager: сброс не записан")
+		return
 	get_tree().reload_current_scene()
 
 
@@ -1328,6 +1147,83 @@ func _refresh_energy_popup_state() -> void:
 
 
 # --- FTUE --------------------------------------------------------------------
+
+func _restart_tour() -> void:
+	var changes := {"tour_skipped": false}
+	for step in ["welcome", "merge", "order", "progress", "cases", "settings", "shop", "cafe"]:
+		changes["tour_" + step] = false
+	if SaveManager.commit(changes):
+		_settings_popup.close()
+		_show_tour("welcome", "Нажмите на генератор, чтобы получить предмет. Это тратит энергию.")
+
+func _dismiss_tour() -> void:
+	if is_instance_valid(_tour):
+		_tour.hide()
+		_tour.queue_free()
+		_tour = null
+
+func _show_tour(step: String, message: String) -> void:
+	if SELFTEST.enabled() or SaveManager.get_value("tour_skipped", false) or SaveManager.get_value("tour_" + step, false):
+		return
+	_dismiss_tour()
+	var tour := CanvasLayer.new()
+	_tour = tour
+	tour.layer = 12
+	add_child(tour)
+	var panel := PanelContainer.new()
+	panel.theme_type_variation = &"PopupFrame"
+	tour.add_child(panel)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	panel.offset_left = -250
+	panel.offset_right = 250
+	var box := VBoxContainer.new()
+	panel.add_child(box)
+	var body := HBoxContainer.new()
+	box.add_child(body)
+	if ResourceLoader.exists(BOSS_SHEET):
+		var portrait := TextureRect.new()
+		portrait.custom_minimum_size = Vector2(90, 90)
+		portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		var art := AtlasTexture.new()
+		art.atlas = load(BOSS_SHEET) as Texture2D
+		var side := art.atlas.get_height()
+		var pose := 0 if step == "welcome" else 2 if step == "progress" else 1
+		art.region = Rect2(pose * side, 0, side, side)
+		portrait.texture = art
+		body.add_child(portrait)
+	var label := Label.new()
+	label.theme_type_variation = &"BodyLabel"
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.text = tr(message)
+	body.add_child(label)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	box.add_child(row)
+	for skip in [false, true]:
+		var button := Button.new()
+		button.theme_type_variation = &"SecondaryButton" if skip else &"PrimaryButton"
+		button.text = tr("Пропустить обучение" if skip else "Понятно")
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		button.custom_minimum_size.y = 60
+		row.add_child(button)
+		button.pressed.connect(func() -> void:
+			var key := "tour_skipped" if skip else "tour_" + step
+			if SaveManager.commit({key: true}):
+				tour.queue_free())
+	var place := func() -> void:
+		var ins := SAFE_AREA.insets()
+		var width := minf(500.0, get_viewport_rect().size.x - ins.x - ins.z - 32.0)
+		panel.offset_left = (ins.x - ins.z - width) * 0.5
+		panel.offset_right = panel.offset_left + width
+		panel.offset_bottom = -104.0 - ins.w
+		panel.offset_top = panel.offset_bottom - panel.get_combined_minimum_size().y
+	panel.minimum_size_changed.connect(place)
+	get_viewport().size_changed.connect(place)
+	tour.tree_exiting.connect(func() -> void: get_viewport().size_changed.disconnect(place))
+	place.call_deferred()
 
 ## Один раз на шаг: пишем в save и в аналитику (docs/analytics.md §6).
 func _ftue_step(step: String) -> void:
@@ -1365,8 +1261,13 @@ func _run_selftest() -> void:
 		return
 	_selftesting = true
 	_fx.enabled = false
-	SELFTEST.run(_board, _orders)
+	var ok: bool = SELFTEST.run(_board, _orders)
 	_selftesting = false
+	if not ok and OS.get_cmdline_user_args().has("--selftest"):
+		get_tree().quit(1)
+		return
+	if ok:
+		SELFTEST.log_step("[selftest] PASS")
 	_fx.enabled = true
 	# Тесты меняли монеты/гемы и успели показать их в HUD — возвращаем реальные.
 	_refresh_hud()

@@ -2,36 +2,40 @@ extends Node
 
 ## Обёртка над покупками. См. docs/platform.md, часть 1.
 ##
-## iOS: нативный синглтон `InAppStore` (godot-sdk-integrations/godot-ios-plugins).
-##   События приходят в очередь: get_pending_event_count()/pop_pending_event().
-## Android: синглтон `GodotGooglePlayBilling` (addons/GodotGooglePlayBilling):
-##   вызовы напрямую, результаты — сигналами плагина.
+## iOS отключён до адаптера с ручным finish по ID транзакции.
+## Android: синглтон GodotGooglePlayBilling.
 ##
-## Заглушка (десктоп/редактор/плагина нет/iap_use_real = false): покупка сразу
-## успешна, чтобы логику магазина можно было отлаживать без устройств.
+## При отсутствии SDK покупка отклоняется. Тестовый успех — только
+## при явном --dev-tools в редакторной сборке.
 ## Серверную валидацию чеков добавим в фазе 3 (plan §3).
 
 signal purchase_succeeded(sku: String, receipt: Dictionary)
 signal purchase_failed(sku: String, reason: String)
+signal purchase_pending(sku: String)
+signal products_changed
 signal purchases_restored(skus: PackedStringArray)
 
-## Тип продукта для Google Play: 0 — in-app, 1 — подписка.
-const ANDROID_INAPP := 0
 ## Состояния покупки Google Play: 1 — оплачено, 2 — ожидает оплаты (наличные,
 ## банковский перевод): это не ошибка, покупка придёт позже через purchase_updated.
 const ANDROID_PURCHASED := 1
 const ANDROID_PENDING := 2
-const IOS_POLL_SEC := 1.0
 
 ## Включены ли реальные покупки (ставится из Config.iap_use_real при _ready()).
 var use_real_iap := false
 ## Что уже куплено в этой сессии/на устройстве (дублирует SaveManager в game.gd).
 var owned: Dictionary = {}
 
-var _ios: Object
 var _android: Object
 var _android_ready := false
-var _ios_restored := PackedStringArray()
+var _offers := {}
+var products_loading := false
+var active_sku := ""
+var _unsaved_skus := {}
+var grant_purchase: Callable:
+	set(value):
+		grant_purchase = value
+		if _android_ready and value.is_valid():
+			restore()
 
 
 func _ready() -> void:
@@ -40,38 +44,54 @@ func _ready() -> void:
 		print("[Iap] заглушка: Config.iap_use_real = false")
 		return
 	var platform := OS.get_name()
-	if platform == "iOS" and Engine.has_singleton("InAppStore"):
-		_setup_ios(Engine.get_singleton("InAppStore"))
-	elif platform == "Android" and Engine.has_singleton("GodotGooglePlayBilling"):
+	if platform == "Android" and Engine.has_singleton("GodotGooglePlayBilling"):
 		_setup_android(Engine.get_singleton("GodotGooglePlayBilling"))
 	else:
-		print("[Iap] плагин покупок не найден (%s) — заглушка" % platform)
+		print("[Iap] плагин покупок не найден (%s)" % platform)
 
 
 func store_available() -> bool:
-	return use_real_iap and (_ios != null or (_android_ready and _android.has_method("purchase")))
+	return _android_ready and SaveManager.can_write() and not SaveManager.get_value("iap_recovery_blocked", false)
+
+func test_available() -> bool:
+	return _android == null and Config.is_dev_mode()
+
+func price_for(sku: String) -> String:
+	return _offers[sku]["formatted_price"] if _android_ready and _offers.has(sku) else ""
+
+func can_purchase(sku: String) -> bool:
+	return store_available() and active_sku.is_empty() and not _unsaved_skus.has(sku) and not price_for(sku).is_empty()
 
 func purchase(sku: String) -> void:
-	if _ios != null:
-		var error = _ios.purchase({"product_id": sku})
-		if typeof(error) == TYPE_INT and error != OK:
-			purchase_failed.emit(sku, error_string(error))
-		return
 	if _android != null:
-		_call(_android, "purchase", [sku])
+		if not active_sku.is_empty():
+			return
+		if not can_purchase(sku):
+			purchase_failed.emit(sku, "store_unavailable")
+			return
+		active_sku = sku
+		var response: Dictionary = _android.purchase(sku, _offers[sku]["purchase_option_id"], "", false)
+		if response.get("response_code", -1) != 0:
+			_on_android_update(response)
+		return
+	if not test_available():
+		purchase_failed.emit(sku, "store_unavailable")
 		return
 	print("[Iap] purchase (stub): %s" % sku)
+	if not grant_purchase.is_valid() or not grant_purchase.call(sku, "dev:" + Crypto.new().generate_random_bytes(16).hex_encode()):
+		purchase_failed.emit(sku, "grant_not_saved")
+		return
 	owned[sku] = true
 	purchase_succeeded.emit(sku, {"stub": true})
 
 
 func restore() -> void:
-	if _ios != null:
-		_ios_restored = PackedStringArray()
-		_ios.restore_purchases()
-		return
 	if _android != null:
-		_call(_android, "query_purchases", [ANDROID_INAPP])
+		if store_available():
+			_android.queryPurchases("inapp", false)
+		return
+	if not Config.is_dev_mode():
+		purchases_restored.emit(PackedStringArray())
 		return
 	purchases_restored.emit(PackedStringArray(owned.keys()))
 
@@ -80,104 +100,96 @@ func is_owned(sku: String) -> bool:
 	return owned.get(sku, false)
 
 
-# --- iOS ---------------------------------------------------------------------
-
-func _setup_ios(appstore: Object) -> void:
-	_ios = appstore
-	_call(_ios, "set_auto_finish_transaction", [true])
-	var timer := Timer.new()
-	timer.wait_time = IOS_POLL_SEC
-	timer.autostart = true
-	timer.timeout.connect(_poll_ios)
-	add_child(timer)
-	_ios.request_product_info({"product_ids": _product_ids()})
-	print("[Iap] iOS InAppStore подключён")
-
-
-func _poll_ios() -> void:
-	if _ios == null:
-		return
-	while int(_ios.get_pending_event_count()) > 0:
-		var event: Variant = _ios.pop_pending_event()
-		if typeof(event) == TYPE_DICTIONARY:
-			_handle_ios_event(event)
-
-
-func _handle_ios_event(event: Dictionary) -> void:
-	var result := String(event.get("result", ""))
-	var type := String(event.get("type", ""))
-	if result == "error" or result == "unhandled":
-		var reason := String(event.get("error", {}).get("message", result))
-		print("[Iap] iOS %s: %s" % [type, reason])
-		if type == "purchase":
-			purchase_failed.emit(String(event.get("product_id", "")), reason)
-		return
-	match type:
-		"product_info":
-			print("[Iap] iOS каталог: %s" % str(event.get("ids", [])))
-		"purchase":
-			var sku := String(event.get("product_id", ""))
-			owned[sku] = true
-			purchase_succeeded.emit(sku, event)
-		"restore":
-			var sku2 := String(event.get("product_id", ""))
-			owned[sku2] = true
-			_ios_restored.append(sku2)
-		"completed":
-			purchases_restored.emit(_ios_restored)
-			_ios_restored = PackedStringArray()
-
-
 # --- Android -----------------------------------------------------------------
 
 func _setup_android(billing: Object) -> void:
+	# ponytail: Google Play Billing 3.3.0 JNI API only; no legacy plugin adapter.
 	_android = billing
-	if _android.has_signal("connected"):
-		_android.connected.connect(_on_android_connected)
-	if _android.has_signal("disconnected"):
-		_android.disconnected.connect(func() -> void: _android_ready = false)
-	if _android.has_signal("purchase_completed"):
-		_android.purchase_completed.connect(_on_android_purchase)
-	if _android.has_signal("purchase_updated"):
-		_android.purchase_updated.connect(_on_android_purchase)
-	if _android.has_signal("purchases_query_completed"):
-		_android.purchases_query_completed.connect(_on_android_restore)
-	if not _call(_android, "start_connection", []):
-		print("[Iap] Android Billing: нет метода start_connection — сверь версию плагина")
-	print("[Iap] Android Billing подключён")
-
+	if not billing.has_method("initPlugin") or not billing.has_signal("on_purchase_updated"):
+		push_warning("Iap: Google Play Billing 3.3.0 API unavailable")
+		return
+	products_loading = true
+	_android.connected.connect(_on_android_connected)
+	_android.disconnected.connect(_on_android_disconnected)
+	_android.connect_error.connect(func(_code: int, _message: String) -> void: _on_android_disconnected())
+	_android.query_product_details_response.connect(_on_android_products)
+	_android.query_purchases_response.connect(_on_android_restore)
+	_android.on_purchase_updated.connect(_on_android_update)
+	_android.initPlugin()
+	_android.startConnection()
 
 func _on_android_connected() -> void:
 	_android_ready = true
-	_call(_android, "query_product_details", [_product_ids(), ANDROID_INAPP])
-	_call(_android, "query_purchases", [ANDROID_INAPP])
+	products_loading = true
+	products_changed.emit()
+	_android.queryProductDetails(_product_ids(), "inapp")
+	if grant_purchase.is_valid():
+		restore()
+
+func _on_android_disconnected() -> void:
+	_android_ready = false
+	products_loading = false
+	_offers.clear()
+	products_changed.emit()
+
+func _on_android_products(response: Dictionary) -> void:
+	_offers.clear()
+	products_loading = false
+	if response.get("response_code", -1) == 0:
+		var wanted := _product_ids()
+		for product in response.get("product_details", []):
+			if not product is Dictionary or product.get("product_id", "") not in wanted:
+				continue
+			var offers = product.get("one_time_purchase_offer_details_list")
+			if not offers is Array:
+				continue
+			# Single base option per SKU. Never quote an ambiguous or promotional price.
+			var base: Array = offers.filter(func(offer): return offer is Dictionary and offer.get("offer_id") in [null, ""])
+			if base.size() == 1 and base[0].get("purchase_option_id") is String and not base[0]["purchase_option_id"].is_empty() \
+					and base[0].get("formatted_price") is String and not base[0]["formatted_price"].strip_edges().is_empty():
+				_offers[product["product_id"]] = base[0]
+	products_changed.emit()
+
+func _on_android_update(response: Dictionary) -> void:
+	var code = response.get("response_code", -1)
+	if code != 0:
+		if not active_sku.is_empty():
+			var sku := active_sku
+			active_sku = ""
+			purchase_failed.emit(sku, "cancelled" if code == 1 else "billing_error")
+		return
+	_on_android_restore(response)
 
 
 func _on_android_purchase(data: Dictionary) -> void:
-	var sku := String(data.get("sku", ""))
-	var ids: Variant = data.get("ids")
-	if sku.is_empty() and typeof(ids) == TYPE_ARRAY and not (ids as Array).is_empty():
-		sku = String((ids as Array)[0])
-	var state := int(data.get("state", -1))
-	if sku.is_empty():
+	var ids = data.get("product_ids")
+	if not (ids is Array or ids is PackedStringArray) or ids.size() != 1 or not ids[0] is String:
+		return
+	var sku: String = ids[0]
+	var state = data.get("purchase_state")
+	if sku not in _product_ids() or not state is int or data.get("quantity") != 1:
 		return
 	if state == ANDROID_PENDING:
-		print("[Iap] Android: покупка %s ожидает оплаты" % sku)
+		if sku == active_sku:
+			purchase_pending.emit(sku)
 		return
 	if state != ANDROID_PURCHASED:
-		purchase_failed.emit(sku, "state_%d" % state)
 		return
+	var token = data.get("purchase_token")
+	var ok: bool = token is String and not token.strip_edges().is_empty() and grant_purchase.is_valid() and grant_purchase.call(sku, token)
+	if sku == active_sku:
+		active_sku = ""
+	if not ok:
+		_unsaved_skus[sku] = true
+		purchase_failed.emit(sku, "grant_not_saved")
+		return
+	_unsaved_skus.erase(sku)
 	owned[sku] = true
-	purchase_succeeded.emit(sku, data)
-	var token := String(data.get("purchase_token", ""))
-	# Расходуемые товары (гемы) нужно consume, иначе повторная покупка невозможна.
-	# Одноразовые (starter_pack) — acknowledge, чтобы не откатились через 3 дня.
 	if _is_consumable(sku):
-		if not _call(_android, "consume_purchase", [token]):
-			_call(_android, "acknowledge_purchase", [token])
-	else:
-		_call(_android, "acknowledge_purchase", [token])
-
+		_android.consumePurchase(token)
+	elif not data.get("is_acknowledged", false):
+		_android.acknowledgePurchase(token)
+	purchase_succeeded.emit(sku, data)
 
 ## Расходуемый ли SKU: true, если грант без once (см. Config.iap_grants).
 func _is_consumable(sku: String) -> bool:
@@ -190,20 +202,12 @@ func _is_consumable(sku: String) -> bool:
 	return not bool((raw as Dictionary).get("once", false))
 
 
-func _on_android_restore(purchases: Array) -> void:
-	var skus := PackedStringArray()
-	for entry in purchases:
-		if typeof(entry) != TYPE_DICTIONARY:
-			continue
-		var data: Dictionary = entry
-		if int(data.get("state", -1)) != ANDROID_PURCHASED:
-			continue
-		var sku := String(data.get("sku", ""))
-		if not sku.is_empty():
-			owned[sku] = true
-			skus.append(sku)
-	purchases_restored.emit(skus)
-
+func _on_android_restore(response: Dictionary) -> void:
+	if response.get("response_code", -1) != 0:
+		return
+	for entry in response.get("purchases", []):
+		if entry is Dictionary:
+			_on_android_purchase(entry)
 
 # --- Общее -------------------------------------------------------------------
 
@@ -220,14 +224,6 @@ func _product_ids() -> PackedStringArray:
 		if not test.is_empty():
 			result.append(test)
 	return result
-
-
-## Динамический вызов: метода может не быть в другой версии плагина.
-func _call(target: Object, method: String, args: Array) -> bool:
-	if target == null or not target.has_method(method):
-		return false
-	target.callv(method, args)
-	return true
 
 
 func _cfg(key: String, fallback: Variant) -> Variant:

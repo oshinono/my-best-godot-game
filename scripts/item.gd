@@ -226,6 +226,8 @@ func _draw() -> void:
 ## Над спрайтом: у генератора — заряды (или затемнение и таймер отдыха),
 ## у пузыря — кольцо и таймер до «лопания».
 func _draw_overlay() -> void:
+	if _cell_size <= 1.0:
+		return
 	var font := ThemeDB.fallback_font
 	var side := _cell_size * 0.84
 	if _match_hint:
@@ -243,7 +245,7 @@ func _draw_overlay() -> void:
 			_overlay.draw_style_box(_shade_style, rect)
 			var left := data.recharge_at - now
 			var text := "%d:%02d" % [floori(left / 60.0), left % 60]
-			var fs := int(_cell_size * 0.2)
+			var fs := maxi(1, int(_cell_size * 0.2))
 			_overlay.draw_string_outline(font, Vector2(-side * 0.5, fs * 0.35), text,
 				HORIZONTAL_ALIGNMENT_CENTER, side, fs, 6, GEN_DARK)
 			_overlay.draw_string(font, Vector2(-side * 0.5, fs * 0.35), text,
@@ -253,7 +255,7 @@ func _draw_overlay() -> void:
 			var c := Vector2(side * 0.5 - r * 0.7, side * 0.5 - r * 0.7)
 			_overlay.draw_circle(c, r, GEN_DARK)
 			_overlay.draw_circle(c, r * 0.82, Color("7CC35A"))
-			var fs := int(r * 1.15)
+			var fs := maxi(1, int(r * 1.15))
 			_overlay.draw_string(font, c + Vector2(-r, fs * 0.36), str(maxi(data.charges, 0)),
 				HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, fs, Color.WHITE)
 	elif is_bubble():
@@ -261,7 +263,7 @@ func _draw_overlay() -> void:
 		_overlay.draw_circle(Vector2.ZERO, radius, Color(0.75, 0.9, 1.0, 0.18))
 		_overlay.draw_arc(Vector2.ZERO, radius, 0.0, TAU, 48, Color(1, 1, 1, 0.9), 3.0, true)
 		var left_s := maxi(0, ceili((bubble_until - Time.get_ticks_msec()) / 1000.0))
-		var fs := int(_cell_size * 0.16)
+		var fs := maxi(1, int(_cell_size * 0.16))
 		var pos := Vector2(-radius, radius - fs * 0.3)
 		_overlay.draw_string_outline(font, pos, tr("%d с") % left_s, HORIZONTAL_ALIGNMENT_CENTER,
 			radius * 2.0, fs, 5, Color("2E6E9E"))

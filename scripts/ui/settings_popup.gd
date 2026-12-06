@@ -1,79 +1,87 @@
 extends "res://scripts/ui/popup_base.gd"
 
-## Настройки прототипа (docs/GDD.md §20, §21): «продать всё поле» для тестов
-## тупиков, «сбросить прогресс» (чистый save для плейтеста), бустеры
-## (docs/GDD.md §18) и вибрация. Логику делают обработчики в game.gd.
-##
-## Вёрстка — сцена scenes/ui/settings_popup.tscn (контейнеры + Theme):
-## панель по высоте контента, длинный список прокручивается в %Scroll.
+## Настройки: язык, звук, вибрация, повтор обучения и вход в меню разработчика (🔧, только в dev-режиме).
 
-signal barista_requested
-signal sell_all_requested
-signal reset_requested
-## Бустер: "hammer" | "shuffle" | "magnet".
-signal booster_requested(kind: String)
-## Техспайк фазы 0 (docs/platform.md, часть 1): проверка рекламы, консента и покупок
-## на живом устройстве. action: "rewarded" | "interstitial" | "consent" |
-## "purchase" | "restore".
-signal technospike_action(action: String)
+signal dev_tools_requested
+signal tour_requested
 
-## kind → кнопка, состояние обновляет game.gd через refresh_boosters().
-@onready var _booster_buttons := {
-	"hammer": %Hammer as Button,
-	"shuffle": %Shuffle as Button,
-	"magnet": %Magnet as Button,
-}
-var _pending_boosters: Dictionary = {}
+const LOCALES := [
+	["ru", "Русский"],
+	["en", "English"],
+	["zh", "中文"],
+	["hi", "हिन्दी"],
+	["es", "Español"],
+	["ar", "العربية"],
+]
 
 
 func _ready() -> void:
 	super()
-	for kind: String in _booster_buttons:
-		var button := _booster_buttons[kind] as Button
-		var texture := load("res://assets/ui/theme/%s.png" % kind) as Texture2D
-		if texture != null:
-			button.icon = texture
-			button.expand_icon = true
-	var tech := {
-		%Rewarded: "rewarded", %Interstitial: "interstitial", %Consent: "consent",
-		%Purchase: "purchase", %Restore: "restore",
-	}
-	for button: Button in tech:
-		var action: String = tech[button]
-		button.pressed.connect(func() -> void: technospike_action.emit(action))
+	var language := %Language as OptionButton
+	language.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	language.get_popup().auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	language.clear()
+	for entry: Array in LOCALES:
+		language.add_item(String(entry[1]))
+	language.select(_current_locale_index())
+	language.item_selected.connect(_on_locale_selected)
 
-	for kind: String in _booster_buttons:
-		(_booster_buttons[kind] as Button).pressed.connect(
-			func() -> void: booster_requested.emit(kind))
+	# В игре пока нет аудиоассетов: скрываем тумблер, чтобы тишина не казалась багом.
+	(%Sound as Button).visible = false
 
-	# Звука в прототипе нет: вся обратная связь — тактильная (docs/platform.md, часть 3).
 	var vibration := %Vibration as Button
 	vibration.button_pressed = Haptics.enabled
-	vibration.text = _toggle_text("Вибрация", Haptics.enabled)
 	vibration.toggled.connect(func(pressed: bool) -> void:
 		Haptics.set_enabled(pressed)
-		vibration.text = _toggle_text("Вибрация", pressed)
+		_refresh_labels()
 	)
 
-	%Barista.pressed.connect(barista_requested.emit)
-	(%SellAll as Button).pressed.connect(func() -> void: sell_all_requested.emit())
-	(%Reset as Button).pressed.connect(func() -> void: reset_requested.emit())
+	%Tour.pressed.connect(tour_requested.emit)
+	var dev_btn := %DevTools as Button
+	dev_btn.visible = Config.is_dev_mode()
+	(%Spacer as Control).visible = dev_btn.visible
+	dev_btn.pressed.connect(func() -> void:
+		if Config.is_dev_mode():
+			dev_tools_requested.emit())
 	(%Close as Button).pressed.connect(close)
-	if not _pending_boosters.is_empty():
-		refresh_boosters(_pending_boosters)
+	_refresh_labels()
 
 
-## Состояние бустеров задаёт game.gd: цена, лимит сессии, хватает ли гемов.
-## info: kind → {text: String, enabled: bool}
-func refresh_boosters(info: Dictionary) -> void:
-	if not is_node_ready():
-		_pending_boosters = info
+func open() -> void:
+	if is_node_ready():
+		var dev := Config.is_dev_mode()
+		(%DevTools as Button).visible = dev
+		(%Spacer as Control).visible = dev
+		_refresh_labels()
+	super()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		_refresh_labels()
+
+
+func _on_locale_selected(idx: int) -> void:
+	if idx < 0 or idx >= LOCALES.size():
 		return
-	for kind: String in _booster_buttons:
-		var button := _booster_buttons[kind] as Button
-		var data: Dictionary = info.get(kind, {})
-		button.text = String(data.get("text", kind))
-		button.disabled = not bool(data.get("enabled", true))
+	var code: String = LOCALES[idx][0]
+	SaveManager.set_value("locale", code)
+	TranslationServer.set_locale(code)
+	_refresh_labels()
+
+
+func _current_locale_index() -> int:
+	var active := TranslationServer.get_locale().split("_")[0]
+	for i in LOCALES.size():
+		if LOCALES[i][0] == active:
+			return i
+	return 0
+
+
+func _refresh_labels() -> void:
+	(%Language as OptionButton).select(_current_locale_index())
+	(%Sound as Button).text = _toggle_text("Звук", (%Sound as Button).button_pressed)
+	(%Vibration as Button).text = _toggle_text("Вибрация", Haptics.enabled)
 
 
 func _toggle_text(label_text: String, value: bool) -> String:

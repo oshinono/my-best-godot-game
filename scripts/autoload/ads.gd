@@ -43,33 +43,40 @@ func _ready() -> void:
 		print("[Ads] заглушка: %s" % _stub_note())
 
 
+var _rewarded_busy := false
+
 func show_rewarded(placement: String, reward: Dictionary = {}) -> void:
+	if _rewarded_busy:
+		rewarded_failed.emit(placement, "ad_in_progress")
+		return
 	if _backend == null:
-		print("[Ads] rewarded (stub): %s" % placement)
-		rewarded_earned.emit(placement, reward)
+		if Config.is_dev_mode():
+			print("[Ads] rewarded (stub): %s" % placement)
+			rewarded_earned.emit(placement, reward)
+		else:
+			rewarded_failed.emit(placement, "sdk_unavailable")
 		return
 	var unit := _unit_id("admob_rewarded_unit")
 	if unit.is_empty():
 		rewarded_failed.emit(placement, "no_unit_id")
 		return
-	_backend.load_rewarded(
-		unit,
-		func() -> void:
-			_backend.show_rewarded(
-				func(_amount: int, _kind: String) -> void:
-					rewarded_earned.emit(placement, reward),
-				func(reason: String) -> void:
-					rewarded_failed.emit(placement, reason)
-			),
-		func(reason: String) -> void:
-			rewarded_failed.emit(placement, reason)
-	)
+	_rewarded_busy = true
+	var fail := func(reason: String) -> void:
+		_rewarded_busy = false
+		rewarded_failed.emit(placement, reason)
+	_backend.load_rewarded(unit, func() -> void:
+		_backend.show_rewarded(func(_amount: int, _kind: String) -> void:
+			_rewarded_busy = false
+			rewarded_earned.emit(placement, reward), fail), fail)
 
 
 func show_interstitial(placement: String) -> void:
 	if _backend == null:
-		print("[Ads] interstitial (stub): %s" % placement)
-		interstitial_shown.emit(placement)
+		if Config.is_dev_mode():
+			print("[Ads] interstitial (stub): %s" % placement)
+			interstitial_shown.emit(placement)
+		else:
+			interstitial_failed.emit(placement, "sdk_unavailable")
 		return
 	var gap := int(_cfg("ads_interstitial_min_interval_sec", 180))
 	# _last_interstitial_ms == 0 — реклама ещё ни разу не показывалась, не блокируем.
@@ -98,11 +105,14 @@ func show_interstitial(placement: String) -> void:
 
 
 ## Запросить UMP-консент (GDPR). Результат — сигнал consent_finished.
-## В заглушке считаем консент выданным, чтобы не блокировать тесты.
+## Заглушка выдаёт согласие только при явном --dev-tools.
 func request_consent() -> void:
 	if _backend == null:
-		print("[Ads] consent (stub): сразу разрешено")
-		consent_finished.emit(true, "stub")
+		if Config.is_dev_mode():
+			print("[Ads] consent (stub): сразу разрешено")
+			consent_finished.emit(true, "stub")
+		else:
+			consent_finished.emit(false, "sdk_unavailable")
 		return
 	_backend.request_consent(
 		func(ok: bool, reason: String) -> void:

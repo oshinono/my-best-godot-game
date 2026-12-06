@@ -18,17 +18,6 @@ extends Resource
 @export var recharge_at: int = 0
 
 
-func duplicate_data() -> ItemData:
-	var copy := ItemData.new()
-	copy.chain = chain
-	copy.level = level
-	copy.display_name = display_name
-	copy.icon = icon
-	copy.charges = charges
-	copy.recharge_at = recharge_at
-	return copy
-
-
 func to_dict() -> Dictionary:
 	var out := {"chain": String(chain), "level": level}
 	if charges >= 0:

@@ -14,9 +14,12 @@ const COIN_STAGGER := 0.06
 ## слияния, заказы и продажи — игрок не должен их видеть).
 var enabled := true
 
+const SAFE := preload("res://scripts/ui/safe_area.gd")
+
 var _spark: Texture2D
 ## Градиенты затухания частиц по цвету (цветов — по числу цепочек).
 var _ramps := {}
+var _toast_node: Control
 
 
 func _ready() -> void:
@@ -123,6 +126,57 @@ func burst(pos: Vector2, color: Color, power := 1.0) -> void:
 	add_child(stars)
 	stars.finished.connect(stars.queue_free)
 	stars.emitting = true
+
+## Короткое уведомление поверх HUD (не перехватывает ввод, заменяет предыдущее).
+func toast(message: String, kind := "info", icon: Texture2D = null) -> void:
+	if not enabled or message.is_empty():
+		return
+	if is_instance_valid(_toast_node):
+		_toast_node.queue_free()
+	var wrap := CenterContainer.new()
+	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wrap.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	var ins := SAFE.insets()
+	wrap.offset_top = ins.y + 224.0
+	wrap.offset_left = ins.x + 24.0
+	wrap.offset_right = -ins.z - 24.0
+	add_child(wrap)
+	_toast_node = wrap
+
+	var panel := PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.theme_type_variation = &"ToastError" if kind == "error" else (&"ToastSuccess" if kind == "success" else &"Toast")
+	wrap.add_child(panel)
+
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 8)
+	panel.add_child(row)
+
+	if icon != null:
+		var pic := TextureRect.new()
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pic.texture = icon
+		pic.custom_minimum_size = Vector2(28, 28)
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		row.add_child(pic)
+
+	var label := Label.new()
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.theme_type_variation = &"BodyLabel"
+	label.add_theme_color_override("font_color", Color("FFF8EE"))
+	label.text = tr(message)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	row.add_child(label)
+
+	wrap.modulate.a = 0.0
+	var tw := wrap.create_tween()
+	tw.tween_property(wrap, "modulate:a", 1.0, 0.14)
+	tw.tween_interval(2.0)
+	tw.tween_property(wrap, "modulate:a", 0.0, 0.28)
+	tw.tween_callback(wrap.queue_free)
+
 
 ## Мягкая круглая искра для частиц (без файла арта).
 func _make_spark() -> Texture2D:

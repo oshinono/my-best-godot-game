@@ -1,0 +1,184 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/developer_popup.gd" id="1_dev"]
+
+[node name="DeveloperPopup" type="CanvasLayer"]
+layer = 4
+visible = false
+script = ExtResource("1_dev")
+
+[node name="Dim" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.55)
+
+[node name="Safe" type="MarginContainer" parent="."]
+unique_name_in_owner = true
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Center" type="CenterContainer" parent="Safe"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Panel" type="PanelContainer" parent="Safe/Center"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(660, 0)
+layout_mode = 2
+theme_type_variation = &"PopupFrame"
+
+[node name="Box" type="VBoxContainer" parent="Safe/Center/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Header" type="HBoxContainer" parent="Safe/Center/Panel/Box"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Spacer" type="Control" parent="Safe/Center/Panel/Box/Header"]
+custom_minimum_size = Vector2(56, 0)
+layout_mode = 2
+
+[node name="Title" type="Label" parent="Safe/Center/Panel/Box/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"TitleLabel"
+text = "Режим разработчика"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="Close" type="Button" parent="Safe/Center/Panel/Box/Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(52, 48)
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"SmallButton"
+text = "✕"
+
+[node name="Scroll" type="ScrollContainer" parent="Safe/Center/Panel/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="Body" type="VBoxContainer" parent="Safe/Center/Panel/Box/Scroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="WalletCaption" type="Label" parent="Safe/Center/Panel/Box/Scroll/Body"]
+layout_mode = 2
+theme_type_variation = &"CaptionLabel"
+text = "Начисление ресурсов"
+horizontal_alignment = 1
+
+[node name="WalletRow" type="HBoxContainer" parent="Safe/Center/Panel/Box/Scroll/Body"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="AddEnergy" type="Button" parent="Safe/Center/Panel/Box/Scroll/Body/WalletRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 72)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"SecondaryButton"
+text = "+100 ⚡"
+
+[node name="AddCoins" type="Button" parent="Safe/Center/Panel/Box/Scroll/Body/WalletRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 72)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"SecondaryButton"
+text = "+1000 🪙"
+
+[node name="AddGems" type="Button" parent="Safe/Center/Panel/Box/Scroll/Body/WalletRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 72)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"SecondaryButton"
+text = "+100 💎"
+
+[node name="TechCaption" type="Label" parent="Safe/Center/Panel/Box/Scroll/Body"]
+layout_mode = 2
+theme_type_variation = &"CaptionLabel"
+text = "Техспайк: реклама и покупки"
+horizontal_alignment = 1
+
+[node name="TechRow1" type="HBoxContainer" parent="Safe/Center/Panel/Box/Scroll/Body"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Rewarded" type="Button" parent="Safe/Center/Panel/Box/Scroll/Body/TechRow1"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 72)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"SecondaryButton"
+text = "Реклама: rewarded"
+theme_override_font_sizes/font_size = 20
+
+[node name="Interstitial" type="Button" parent="Safe/Center/Panel/Box/Scroll/Body/TechRow1"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 72)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"SecondaryButton"
+text = "Реклама: interstitial"
+theme_override_font_sizes/font_size = 20
+
+[node name="TechRow2" type="HBoxContainer" parent="Safe/Center/Panel/Box/Scroll/Body"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Consent" type="Button" parent="Safe/Center/Panel/Box/Scroll/Body/TechRow2"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 72)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"SecondaryButton"
+text = "Консент (UMP/ATT)"
+theme_override_font_sizes/font_size = 20
+
+[node name="Restore" type="Button" parent="Safe/Center/Panel/Box/Scroll/Body"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 72)
+layout_mode = 2
+theme_type_variation = &"SecondaryButton"
+text = "Восстановить покупки"
+theme_override_font_sizes/font_size = 20
+
+[node name="DangerCaption" type="Label" parent="Safe/Center/Panel/Box/Scroll/Body"]
+layout_mode = 2
+theme_type_variation = &"CaptionLabel"
+text = "Поле и сохранения"
+horizontal_alignment = 1
+
+[node name="DangerRow" type="HBoxContainer" parent="Safe/Center/Panel/Box/Scroll/Body"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="SellAll" type="Button" parent="Safe/Center/Panel/Box/Scroll/Body/DangerRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 76)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"DangerButton"
+text = "Продать всё"
+
+[node name="Reset" type="Button" parent="Safe/Center/Panel/Box/Scroll/Body/DangerRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 76)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"DangerButton"
+text = "Сброс"

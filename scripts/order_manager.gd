@@ -7,8 +7,6 @@ extends Node
 ##   {"items": [{"chain": "coffee", "level": 1}, ...], "coins": int, "xp": int,
 ##    "created_at": int,      # unix-время создания — бонус за скорость
 ##    "id": int,              # номер гостя: связывает карточку заказа и кота
-##    "cat_id": String,       # кто пришёл (scripts/data/meta.gd)
-##    "patience_sec": float,  # сколько всего готов ждать
 ##    "elapsed": float,       # сколько уже ждёт
 ##    "state": "waiting"}     # waiting / served / timeout
 ## См. docs/GDD.md §7 (Заказы), §25 (формулы награды), §26 (очередь).
@@ -34,7 +32,6 @@ var _running := false
 var _spawn_left := 0.0
 var _next_id := 1
 var _barista := ""
-var _barista_save_left := 0.0
 
 func _ready() -> void:
 	SaveManager.ensure_loaded()
@@ -49,7 +46,6 @@ func _process(delta: float) -> void:
 func tick(delta: float) -> void:
 	if delta <= 0.0:
 		return
-	_barista_save_left = maxf(0.0, _barista_save_left - delta)
 	_tick_spawn(delta)
 	_tick_patience(delta)
 
@@ -63,7 +59,7 @@ func start() -> void:
 ## плюс бонус бариста.
 func capacity() -> int:
 	var slots := Progress.order_slots()
-	if _perk() == "queue_plus_1":
+	if barista_perk() == "queue_plus_1":
 		slots += 1
 	return maxi(1, slots)
 
@@ -87,27 +83,26 @@ func active_barista() -> String:
 func barista_cats() -> Array:
 	var out: Array = []
 	for cat_id in Meta.unlocked_cats:
-		out.append(String(cat_id))
+		if not META_DATA.cat(cat_id).get("cosmetic", false):
+			out.append(String(cat_id))
 	return out
 
 func barista_perk() -> String:
-	return _perk()
+	return META_DATA.barista_perk(_barista)
 
 ## Поставить кота за стойку. false — кот закрыт или уже там.
 func set_active_barista(cat_id: String) -> bool:
-	if not Meta.is_cat_unlocked(cat_id) or cat_id == _barista:
+	if not Meta.is_cat_unlocked(cat_id) or cat_id == _barista or META_DATA.cat(cat_id).get("cosmetic", false):
 		return false
 	_barista = cat_id
-	_barista_save_left = 0.0
 	SaveManager.set_value("active_barista", _barista)
-	SaveManager.request_save()
 	barista_changed.emit(_barista)
 	queue_changed.emit(_orders.size(), capacity())
 	return true
 
 ## Перк «бесплатный тап генератора»: спрашивает game.gd перед Energy.spend.
 func take_free_energy() -> bool:
-	if _perk() != "slot_free_20":
+	if barista_perk() != "slot_free_20":
 		return false
 	return randf() < _cfg_float("queue_perk_energy_free_chance", 0.2)
 
@@ -119,13 +114,10 @@ func customers_lost() -> int:
 
 func _restore_barista() -> void:
 	var saved := String(SaveManager.get_value("active_barista", ""))
-	_barista = saved if Meta.is_cat_unlocked(saved) else ""
-	if _barista.is_empty() and not Meta.unlocked_cats.is_empty():
-		_barista = String(Meta.unlocked_cats[0])
+	var eligible := barista_cats()
+	_barista = saved if eligible.has(saved) else (String(eligible[0]) if not eligible.is_empty() else "")
 	barista_changed.emit(_barista)
 
-func _perk() -> String:
-	return META_DATA.barista_perk(_barista)
 
 func _tick_spawn(delta: float) -> void:
 	if _orders.size() >= capacity():
@@ -136,20 +128,18 @@ func _tick_spawn(delta: float) -> void:
 	_spawn_left = _cfg_float("queue_refill_sec", 0.35)
 	spawn_customer()
 
-## Терпение: кто не дождался — уходит злым (счётчик customers_lost_total).
+## Срок заказа на merge-поле; не зависит от ожидания гостя в кафе.
 func _tick_patience(delta: float) -> void:
+	if _orders.is_empty():
+		return
+	var now := Time.get_unix_time_from_system()
+	var timeout := _order_timeout_seconds()
 	var lost := false
 	for i in range(_orders.size() - 1, -1, -1):
 		var order: Dictionary = _orders[i]
 		order["elapsed"] = float(order.get("elapsed", 0.0)) + delta
-		var limit := _cfg_float("order_speed_window_sec", 120.0)
-		var age := maxf(float(order["elapsed"]), Time.get_unix_time_from_system() - float(order["created_at"]))
-		if age < minf(float(order.get("patience_sec", 0.0)), limit):
-			continue
-		if age < limit and _perk() == "save_once_per_min" and _barista_save_left <= 0.0:
-			# Перк Эспрессо: раз в минуту гость всё-таки дожидается заказа.
-			_barista_save_left = _cfg_float("queue_perk_save_cooldown_sec", 60.0)
-			order["patience_sec"] = minf(limit, age + _cfg_float("queue_perk_save_bonus_sec", 20.0))
+		var age := maxf(float(order["elapsed"]), now - float(order["created_at"]))
+		if age < timeout:
 			continue
 		order["state"] = "timeout"
 		_orders.remove_at(i)
@@ -160,41 +150,20 @@ func _tick_patience(delta: float) -> void:
 		orders_changed.emit()
 		queue_changed.emit(_orders.size(), capacity())
 
-## Гость-«эстет» ждёт дольше в обставленном кафе; перк бариста — множитель.
-func _patience_sec(order: Dictionary) -> float:
-	var patience := _cfg_float("queue_patience_sec", 90.0)
-	var esthete := _cfg_str("queue_esthete_cat", "mimi")
-	var decor_min := int(_cfg_float("queue_esthete_decor_min", 5.0))
-	if String(order.get("cat_id", "")) == esthete and Meta.owned_decor.size() >= decor_min:
-		patience += _cfg_float("queue_esthete_bonus_sec", 30.0)
-	if _perk() == "patience_plus_30":
-		patience *= _cfg_float("queue_perk_patience_mult", 1.3)
-	return minf(patience, _cfg_float("order_speed_window_sec", 120.0))
+func _order_seconds() -> float:
+	return _cfg_float("order_speed_window_sec", 30.0)
+
+func _order_timeout_seconds() -> float:
+	return maxf(_order_seconds(), _cfg_float("queue_patience_sec", 120.0))
 
 func _bump(key: String) -> void:
 	SaveManager.set_value(key, int(SaveManager.get_value(key, 0)) + 1)
-	SaveManager.request_save()
 
 func _add_customer(order: Dictionary) -> void:
 	order["id"] = _next_id
 	_next_id += 1
-	order["cat_id"] = _pick_cat()
-	order["patience_sec"] = 0.0
 	order["elapsed"] = 0.0
 	order["state"] = "waiting"
-	order["patience_sec"] = _patience_sec(order)
-
-## Кто пришёл: любой открытый кот, кроме того, что стоит за стойкой.
-func _pick_cat() -> String:
-	var pool: Array = []
-	for cat_id in Meta.unlocked_cats:
-		if String(cat_id) != _barista:
-			pool.append(String(cat_id))
-	if pool.is_empty():
-		return _barista if not _barista.is_empty() else "mocha"
-	return String(pool[randi() % pool.size()])
-
-
 
 ## Заполнить очередь заказами (существующие сбрасываются).
 func setup(slots: int) -> void:
@@ -223,9 +192,11 @@ func load_orders(data: Array) -> void:
 			continue
 		if not order.has("created_at"):
 			order["created_at"] = now
-		if not order.has("cat_id"):
-			# Старый сейв: заказ без гостя — досоздаём гостя с терпением.
-			_add_customer(order)
+		_next_id = maxi(_next_id, int(order.get("id", 0)) + 1)
+		order.erase("cat_id")
+		order.erase("patience_sec")
+		if not order.has("elapsed"):
+			order["elapsed"] = 0.0
 		if not is_order_reachable(order):
 			# Сохранённый заказ может просить закрытую цепочку или слишком
 			# высокий уровень — заменяем на достижимый.
@@ -265,7 +236,7 @@ func order_at(index: int) -> Dictionary:
 func make_order() -> Dictionary:
 	var chains := _available_chains()
 	var chain: StringName = chains[randi() % chains.size()]
-	var max_level := _max_order_level(chain)
+	var max_level := _max_order_level(chain, Meta.coffee_order_bonus())
 	var count := randi_range(MIN_ITEMS, MAX_ITEMS)
 
 	var items: Array = []
@@ -275,7 +246,9 @@ func make_order() -> Dictionary:
 			"level": randi_range(1, max_level),
 		})
 
-	var order := {"items": items, "coins": 0, "xp": 0, "created_at": int(Time.get_unix_time_from_system())}
+	# Snapshot only: no guest exists yet; this is not the merge timer.
+	var order := {"items": items, "coins": 0, "xp": 0, "created_at": int(Time.get_unix_time_from_system()),
+		"guest_patience_sec": _cfg_float("queue_patience_sec", 30.0) + Meta.guest_patience_bonus()}
 	order["coins"] = compute_coins(order)
 	order["xp"] = compute_xp(order)
 	_add_customer(order)
@@ -296,8 +269,8 @@ func _available_chains() -> Array:
 
 ## Максимальный уровень предмета в заказе: растёт вместе с уровнем игрока,
 ## но не выше MAX_LEVEL_EARLY и потолка цепочки. На 1-м уровне просим L1–L2.
-func _max_order_level(chain: StringName) -> int:
-	var by_player := 2 + int(floor(float(Progress.level) / 2.0))
+func _max_order_level(chain: StringName, coffee_bonus := 0) -> int:
+	var by_player := 2 + int(floor(float(Progress.level) / 2.0)) + (coffee_bonus if chain == Chains.COFFEE else 0)
 	return maxi(1, mini(mini(MAX_LEVEL_EARLY, by_player), Chains.max_level(chain)))
 
 
@@ -307,7 +280,7 @@ func is_order_reachable(order: Dictionary) -> bool:
 		var chain := StringName(req.get("chain", ""))
 		if not Progress.is_generator_unlocked(chain):
 			return false
-		if int(req.get("level", 1)) > _max_order_level(chain):
+		if int(req.get("level", 1)) > _max_order_level(chain, 1):
 			return false
 	return true
 
@@ -339,7 +312,7 @@ func reward_for(order: Dictionary) -> Dictionary:
 	var seconds_left := 0
 	var created := float(order.get("created_at", 0))
 	if created > 0.0:
-		var window := minf(float(order.get("patience_sec", INF)), _cfg_float("order_speed_window_sec", 120.0))
+		var window := _order_seconds()
 		var elapsed := maxf(float(order.get("elapsed", 0.0)), Time.get_unix_time_from_system() - created)
 		if elapsed <= window:
 			bonus = _cfg_float("order_speed_bonus", 1.5)
@@ -362,14 +335,10 @@ func bonus_seconds_left(index: int) -> int:
 
 
 ## Заменить заказ новым (стоимость реролла списывает вызывающий).
-## Гость остаётся тот же: меняется только заказ и терпение.
 func replace(index: int) -> bool:
 	if index < 0 or index >= _orders.size():
 		return false
-	var cat_id := String(_orders[index].get("cat_id", ""))
 	_orders[index] = make_order()
-	if not cat_id.is_empty():
-		_orders[index]["cat_id"] = cat_id
 	orders_changed.emit()
 	return true
 
@@ -405,7 +374,7 @@ func try_deliver(index: int, board) -> Dictionary:
 	var reward := reward_for(order)
 	var coins := int(reward.get("coins", 0))
 	# Перк бариста «+30% за заказ» действует, пока кот стоит за стойкой.
-	if _perk() == "next_order_x1_3":
+	if barista_perk() == "next_order_x1_3":
 		coins = int(round(float(coins) * _cfg_float("queue_perk_reward_mult", 1.3)))
 	var xp := int(round(float(coins) * _cfg_float("order_xp_mult", 0.5)))
 	var gems := 0
@@ -465,7 +434,3 @@ func _fail(reason: String) -> Dictionary:
 func _cfg_float(key: String, fallback: float) -> float:
 	var value = Config.get_value(key)
 	return float(value) if value != null else fallback
-
-func _cfg_str(key: String, fallback: String) -> String:
-	var value = Config.get_value(key)
-	return String(value) if value != null else fallback

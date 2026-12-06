@@ -8,20 +8,48 @@ extends "res://scripts/ui/popup_base.gd"
 ## читается из автолоада Meta, награды выдаёт game.gd по сигналу наружу.
 
 signal daily_claim_requested
+signal barista_selected(cat_id: String)
 
 const DATA := preload("res://scripts/data/meta.gd")
+const ART := preload("res://scripts/data/art.gd")
+const COIN_ICON := preload("res://assets/ui/theme/icon_coin_main.png")
+const CASE_ICON := preload("res://assets/ui/theme/icon_case.png")
+const KEY_ICON := preload("res://assets/ui/theme/icon_key.png")
+const PASS_BANNER := preload("res://assets/ui/theme/pass_banner.png")
 const DAILY_TILE := preload("res://scenes/ui/daily_tile.tscn")
 const CAT_CARD := preload("res://scenes/ui/cat_card.tscn")
-## Все 7 дней видны сразу: сетка 4 + 3, без горизонтального скролла.
-const DAILY_COLUMNS := 4
+const HAPTICS := preload("res://scripts/autoload/haptics.gd")
+
+const RARITY_BORDER := {
+	"common": Color("BD9777"),
+	"rare": Color("5FA868"),
+	"epic": Color("D99B26"),
+	"legendary": Color("C95A3A"),
+}
 
 @onready var _list: VBoxContainer = %List
-@onready var _tabs: Array[Button] = [%DayTab, %CatsTab]
+@onready var _tabs: Array[Button] = [%PassTab, %DayTab]
 var _tab := 0
 
 
+var _clock: Label
+var _daily_day := -1
+var _daily_grid: GridContainer
+var _tick_player: AudioStreamPlayer
+var _accent_player: AudioStreamPlayer
+var _last_tick := -1000
+var _reveal: Tween
+
+@onready var _title: Label = %Title
+@onready var _tab_row: Control = %Tabs
+
 func _ready() -> void:
 	super()
+	var timer := Timer.new()
+	timer.wait_time = 1.0
+	timer.autostart = true
+	timer.timeout.connect(_update_clock)
+	add_child(timer)
 	for index in _tabs.size():
 		_tabs[index].pressed.connect(func() -> void: _select_tab(index))
 	(%Close as Button).pressed.connect(close)
@@ -33,76 +61,767 @@ func open() -> void:
 	super()
 
 
-## Открыть сразу на нужной вкладке (0 — день, 1 — коты).
+## 0 — пропуск, 1 — ежедневные, 2 — отдельная коллекция.
 func open_tab(index: int) -> void:
-	_tab = clampi(index, 0, _tabs.size() - 1)
-	_tabs[_tab].button_pressed = true
+	_tab = clampi(index, 0, 2)
+	_title.text = tr("Коты" if _tab == 2 else ("Ежедневные" if _tab == 1 else "Пропуск"))
+	_tab_row.visible = _tab != 2
+	if _tab < _tabs.size():
+		_tabs[_tab].button_pressed = true
 	open()
 
 
+func open_cases() -> void:
+	_tab = 3
+	_title.text = tr("Кейсы")
+	_tab_row.hide()
+	open()
+
 ## Пересобрать, если попап открыт (после выдачи награды или покупки).
 func refresh() -> void:
-	if visible:
+	if visible and _reveal == null:
 		_rebuild()
+
+func close() -> void:
+	_stop_reveal()
+	super()
 
 
 func _select_tab(index: int) -> void:
 	_tab = index
+	_title.text = tr("Ежедневные" if _tab == 1 else "Пропуск")
 	_rebuild()
 	_relayout()
 
 
+func _relayout() -> void:
+	var ins := SAFE.insets()
+	var width := clampf(get_viewport().get_visible_rect().size.x - ins.x - ins.z - SCREEN_MARGIN * 2, 0, 660)
+	_panel.custom_minimum_size.x = width
+	if is_instance_valid(_daily_grid) and _daily_grid.get_child_count() > 0:
+		var style := _panel.get_theme_stylebox("panel")
+		var tile_width := (_daily_grid.get_child(0) as Control).get_combined_minimum_size().x + 10.0
+		_daily_grid.columns = clampi(floori((width - style.get_minimum_size().x - 16.0) / tile_width), 1, 3)
+	super()
+
 func _rebuild() -> void:
+	_stop_reveal()
+	_daily_grid = null
 	for child in _list.get_children():
 		_list.remove_child(child)
 		child.queue_free()
-	if _tab == 1:
-		_build_cats()
-	else:
-		_build_daily()
+	match _tab:
+		0: _build_pass()
+		1: _build_daily()
+		2: _build_cats()
+		3: _build_case()
+
+func _build_pass() -> void:
+	var claimed: int = int(SaveManager.get_value("pass_claimed_through", 0))
+	var level_max := int(Config.get_value("cafe_level_max"))
+	var ready_count := maxi(0, mini(Progress.level, level_max) - claimed)
+
+	var banner := TextureRect.new()
+	banner.texture = PASS_BANNER
+	banner.custom_minimum_size = Vector2(0, 184)
+	banner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	banner.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	banner.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_list.add_child(banner)
+
+	# Заголовок прямо на деревянной доске вывески.
+	var sign_title := Label.new()
+	sign_title.anchor_left = 0.16
+	sign_title.anchor_right = 0.84
+	sign_title.anchor_top = 0.48
+	sign_title.anchor_bottom = 0.86
+	sign_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sign_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	sign_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sign_title.theme_type_variation = &"HeaderLabel"
+	sign_title.add_theme_color_override("font_color", Color("FFF6E8"))
+	sign_title.add_theme_color_override("font_outline_color", Color("4A2A14"))
+	sign_title.add_theme_constant_override("outline_size", 6)
+	sign_title.text = tr("Пропуск")
+	banner.add_child(sign_title)
+
+	# --- Верхняя hero-карточка БП (уровень, XP, Забрать всё) ---
+	var hero := PanelContainer.new()
+	hero.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var hero_style := StyleBoxFlat.new()
+	hero_style.bg_color = Color("FFF6E8")
+	hero_style.border_color = Color("D6A96C")
+	hero_style.set_border_width_all(2)
+	hero_style.set_corner_radius_all(20)
+	hero_style.set_content_margin_all(16.0)
+	hero.add_theme_stylebox_override("panel", hero_style)
+	_list.add_child(hero)
+
+	var hero_col := VBoxContainer.new()
+	hero_col.add_theme_constant_override("separation", 12)
+	hero.add_child(hero_col)
+
+	var top_row := HBoxContainer.new()
+	top_row.add_theme_constant_override("separation", 14)
+	hero_col.add_child(top_row)
+
+	var lvl_badge := PanelContainer.new()
+	lvl_badge.custom_minimum_size = Vector2(68, 68)
+	var lvl_box := StyleBoxFlat.new()
+	lvl_box.bg_color = Color("F2B632")
+	lvl_box.border_color = Color("8C5828")
+	lvl_box.set_border_width_all(3)
+	lvl_box.set_corner_radius_all(34)
+	lvl_badge.add_theme_stylebox_override("panel", lvl_box)
+	var lvl_num := Label.new()
+	lvl_num.theme_type_variation = &"HeaderLabel"
+	lvl_num.text = str(Progress.level)
+	lvl_num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lvl_num.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lvl_badge.add_child(lvl_num)
+	top_row.add_child(lvl_badge)
+
+	var xp_col := VBoxContainer.new()
+	xp_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	xp_col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	xp_col.add_theme_constant_override("separation", 6)
+	top_row.add_child(xp_col)
+
+	var status := Label.new()
+	status.theme_type_variation = &"BodyLabel"
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	status.text = tr("Уровень %d — максимальный") % Progress.level if Progress.is_max_level() \
+		else tr("Уровень %d · %d / %d XP") % [Progress.level, Progress.xp, Progress.xp_next()]
+	xp_col.add_child(status)
+
+	var bar := ProgressBar.new()
+	bar.theme_type_variation = &"EventBar"
+	bar.max_value = 1.0
+	bar.value = Progress.progress_ratio()
+	bar.show_percentage = false
+	bar.custom_minimum_size.y = 26
+	xp_col.add_child(bar)
+
+	var footer_row := HBoxContainer.new()
+	footer_row.add_theme_constant_override("separation", 10)
+	hero_col.add_child(footer_row)
+
+	var next_lbl := Label.new()
+	next_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	next_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	next_lbl.theme_type_variation = &"HintLabel"
+	next_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	next_lbl.text = tr("Следующая награда: %d монет") % Meta.pass_coins(claimed + 1) if claimed < level_max \
+		else tr("Все награды пропуска получены.")
+	footer_row.add_child(next_lbl)
+
+	var claim_all := Button.new()
+	claim_all.theme_type_variation = &"PrimaryButton"
+	claim_all.custom_minimum_size = Vector2(168, 54)
+	claim_all.text = tr("Забрать всё")
+	claim_all.disabled = ready_count == 0
+	claim_all.pressed.connect(func() -> void:
+		var any := false
+		for lvl in range(claimed + 1, mini(Progress.level, level_max) + 1):
+			if Meta.claim_pass(lvl):
+				any = true
+			else:
+				break
+		if any:
+			refresh())
+	footer_row.add_child(claim_all)
+
+	# --- Горизонтальная дорожка наград (Free-лента как в референсе Kitty Cafe Pass) ---
+	# ponytail: single Free track until a real Premium IAP SKU exists.
+	var track_frame := PanelContainer.new()
+	track_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var track_style := StyleBoxFlat.new()
+	track_style.bg_color = Color("EBF4E6")
+	track_style.border_color = Color("B8CFA8")
+	track_style.set_border_width_all(2)
+	track_style.set_corner_radius_all(18)
+	track_style.set_content_margin_all(12.0)
+	track_frame.add_theme_stylebox_override("panel", track_style)
+	_list.add_child(track_frame)
+
+	var hscroll := ScrollContainer.new()
+	hscroll.custom_minimum_size.y = 256.0
+	hscroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hscroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	hscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	hscroll.scroll_horizontal_by_default = true
+	hscroll.scroll_deadzone = 12
+	track_frame.add_child(hscroll)
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	hscroll.add_child(row)
+
+	var target: Control
+	for level in range(1, level_max + 1):
+		var got := level <= claimed
+		var ready := level == claimed + 1 and level <= Progress.level
+		var reached := level <= Progress.level
+
+		var col := VBoxContainer.new()
+		col.custom_minimum_size = Vector2(138, 240)
+		col.add_theme_constant_override("separation", 10)
+		row.add_child(col)
+
+		# Карточка награды сверху
+		var card := PanelContainer.new()
+		card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		var card_style := StyleBoxFlat.new()
+		card_style.bg_color = Color("E4E0D8") if got else (Color("FFEBB5") if ready else Color("FFF6E8"))
+		card_style.border_color = Color("7CC35A") if ready else Color("C9B49A")
+		card_style.set_border_width_all(3 if ready else 2)
+		card_style.set_corner_radius_all(16)
+		card_style.set_content_margin_all(10.0)
+		card.add_theme_stylebox_override("panel", card_style)
+		col.add_child(card)
+
+		var card_box := VBoxContainer.new()
+		card_box.alignment = BoxContainer.ALIGNMENT_CENTER
+		card_box.add_theme_constant_override("separation", 6)
+		card.add_child(card_box)
+
+		var coin_pic := TextureRect.new()
+		coin_pic.custom_minimum_size = Vector2(44, 44)
+		coin_pic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		coin_pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		coin_pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		coin_pic.texture = COIN_ICON
+		coin_pic.modulate = Color(1, 1, 1, 0.55) if got else Color.WHITE
+		card_box.add_child(coin_pic)
+
+		var amount := Label.new()
+		amount.theme_type_variation = &"BodyLabel"
+		amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		amount.text = "+%d" % Meta.pass_coins(level)
+		card_box.add_child(amount)
+
+		if ready:
+			var btn := Button.new()
+			btn.theme_type_variation = &"RerollBadge"
+			btn.custom_minimum_size.y = 40
+			btn.text = tr("Забрать")
+			btn.pressed.connect(func() -> void:
+				if Meta.claim_pass(level):
+					refresh())
+			card_box.add_child(btn)
+		else:
+			var st := Label.new()
+			st.theme_type_variation = &"HintLabel"
+			st.add_theme_font_size_override("font_size", 16)
+			st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			st.text = ("✓ " + tr("Получено")) if got else tr("Закрыто")
+			card_box.add_child(st)
+
+		# Нижний бейдж уровня (шкала прогресса)
+		var badge := PanelContainer.new()
+		badge.custom_minimum_size = Vector2(54, 54)
+		badge.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		var box := StyleBoxFlat.new()
+		box.set_corner_radius_all(27)
+		box.bg_color = Color("7CC35A") if got else (Color("F2B632") if reached else Color("B8AEA0"))
+		box.set_border_width_all(3 if level == Progress.level else 2)
+		box.border_color = Color("8C5828") if level == Progress.level else Color("FFF4E6")
+		badge.add_theme_stylebox_override("panel", box)
+		var num := Label.new()
+		num.theme_type_variation = &"BodyLabel"
+		num.text = str(level)
+		num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		num.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		badge.add_child(num)
+		col.add_child(badge)
+
+		if level == mini(claimed + 1, level_max):
+			target = col
+	if target != null:
+		hscroll.ensure_control_visible.call_deferred(target)
+
 
 
 # --- Ежедневная награда (GDD §8.3) -------------------------------------------
 
 func _build_daily() -> void:
-	_label(TranslationServer.translate("Стрик: %d / %d") % [Meta.daily_streak, DATA.DAILY_DAYS], "HeaderLabel")
+	_daily_day = Meta.local_day()
 
+	# Верхняя шапка: стрик слева + таймер в пилюле справа.
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 10)
+	_list.add_child(header)
+
+	var streak_lbl := Label.new()
+	streak_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	streak_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	streak_lbl.theme_type_variation = &"HeaderLabel"
+	streak_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	streak_lbl.text = TranslationServer.translate("Стрик: %d / %d") % [Meta.daily_streak, DATA.DAILY_DAYS]
+	header.add_child(streak_lbl)
+
+	var clock_pill := PanelContainer.new()
+	var pill_style := StyleBoxFlat.new()
+	pill_style.bg_color = Color("EFE0C8")
+	pill_style.border_color = Color("C9A27E")
+	pill_style.set_border_width_all(1)
+	pill_style.set_corner_radius_all(14)
+	pill_style.content_margin_left = 10.0
+	pill_style.content_margin_right = 10.0
+	pill_style.content_margin_top = 4.0
+	pill_style.content_margin_bottom = 4.0
+	clock_pill.add_theme_stylebox_override("panel", pill_style)
+	header.add_child(clock_pill)
+
+	_clock = Label.new()
+	_clock.theme_type_variation = &"HintLabel"
+	clock_pill.add_child(_clock)
+	_update_clock()
+
+	# Сетка дней 1..6 (колонки 1..3 подбираются в _relayout под ширину экрана).
 	var grid := GridContainer.new()
-	grid.columns = DAILY_COLUMNS
-	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_daily_grid = grid
+	grid.columns = 2
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 10)
 	_list.add_child(grid)
 	var today := Meta.next_day()
-	for index in DATA.DAILY_REWARDS.size():
+	var claimable := Meta.can_claim()
+	for index in mini(6, DATA.DAILY_REWARDS.size()):
 		var tile := DAILY_TILE.instantiate()
+		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_child(tile)
-		tile.setup(DATA.DAILY_REWARDS[index], index + 1, today)
+		tile.setup(DATA.DAILY_REWARDS[index], index + 1, today, claimable)
+
+	# День 7 — широкая выделенная hero-карточка с иконкой ключа и сундучка.
+	if DATA.DAILY_REWARDS.size() >= 7:
+		var day7_done := today > 7
+		var day7_today := today == 7
+		var day7_wrap := PanelContainer.new()
+		day7_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var d7_style := StyleBoxFlat.new()
+		d7_style.bg_color = Color("FFEBB5") if not day7_done else Color("E4E0D8")
+		d7_style.border_color = Color("D99B26") if day7_today else Color("C9A27E")
+		d7_style.set_border_width_all(3 if day7_today else 2)
+		d7_style.set_corner_radius_all(16)
+		d7_style.set_content_margin_all(14.0)
+		day7_wrap.add_theme_stylebox_override("panel", d7_style)
+		_list.add_child(day7_wrap)
+
+		var d7_row := HBoxContainer.new()
+		d7_row.add_theme_constant_override("separation", 12)
+		day7_wrap.add_child(d7_row)
+
+		var d7_key := TextureRect.new()
+		d7_key.texture = KEY_ICON
+		d7_key.custom_minimum_size = Vector2(62, 62)
+		d7_key.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		d7_key.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		d7_key.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		d7_row.add_child(d7_key)
+
+		var d7_text := VBoxContainer.new()
+		d7_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		d7_text.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		d7_text.add_theme_constant_override("separation", 2)
+		d7_row.add_child(d7_text)
+
+		var d7_title := Label.new()
+		d7_title.theme_type_variation = &"BodyLabel"
+		d7_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		d7_title.text = tr("Седьмой день: ключ от кейса.")
+		d7_text.add_child(d7_title)
+
+		var d7_state := Label.new()
+		d7_state.theme_type_variation = &"HintLabel"
+		d7_state.text = tr("Получено") if day7_done else (tr("Забрать") if day7_today else tr("Закрыто"))
+		d7_text.add_child(d7_state)
+
+		var d7_chest := TextureRect.new()
+		d7_chest.texture = CASE_ICON
+		d7_chest.custom_minimum_size = Vector2(58, 58)
+		d7_chest.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		d7_chest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		d7_chest.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		d7_row.add_child(d7_chest)
 
 	var claim := Button.new()
 	claim.theme_type_variation = &"PrimaryButton"
-	claim.text = "Забрать" if Meta.can_claim() else "Уже получено"
-	claim.custom_minimum_size = Vector2(320, 80)
-	claim.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	claim.text = tr("Забрать") if Meta.can_claim() else tr("Уже получено")
+	claim.custom_minimum_size.y = 74
+	claim.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	claim.disabled = not Meta.can_claim()
 	claim.pressed.connect(func() -> void: daily_claim_requested.emit())
 	_list.add_child(claim)
 
-	_label("Пропущенный день сбрасывает стрик на первый. На 7-й день — котовый сундук.",
-		"HintLabel")
 
+func _build_case(just_opened := false) -> void:
+	var result: Dictionary = SaveManager.get_value("case_result", {})
+	var cat: Dictionary = DATA.cat(result.get("id", ""))
+	var preview_id := String(cat.get("id", DATA.CASE_WEIGHTS.keys()[0]))
+	var preview_cat: Dictionary = cat if not cat.is_empty() else DATA.cat(preview_id)
+
+	# --- Hero-карточка кейса ---
+	var hero := PanelContainer.new()
+	hero.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var hero_style := StyleBoxFlat.new()
+	hero_style.bg_color = Color("FFF6E8")
+	hero_style.border_color = Color("D6A96C")
+	hero_style.set_border_width_all(2)
+	hero_style.set_corner_radius_all(20)
+	hero_style.set_content_margin_all(18.0)
+	hero.add_theme_stylebox_override("panel", hero_style)
+	_list.add_child(hero)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 12)
+	hero.add_child(vbox)
+
+	# Шапка hero: статус слева + пилюля ключей справа.
+	var top_row := HBoxContainer.new()
+	top_row.add_theme_constant_override("separation", 10)
+	vbox.add_child(top_row)
+
+	var status_label := Label.new()
+	status_label.name = "CaseStatus"
+	status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	status_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	status_label.theme_type_variation = &"HeaderLabel" if just_opened else &"HintLabel"
+	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if not cat.is_empty():
+		status_label.text = tr("Кот из кейса" if just_opened else "Последний результат")
+	else:
+		status_label.text = ""
+	top_row.add_child(status_label)
+
+	var key_pill := PanelContainer.new()
+	var pill_style := StyleBoxFlat.new()
+	pill_style.bg_color = Color("EFE0C8")
+	pill_style.border_color = Color("C9A27E")
+	pill_style.set_border_width_all(1)
+	pill_style.set_corner_radius_all(14)
+	pill_style.content_margin_left = 14.0
+	pill_style.content_margin_right = 14.0
+	pill_style.content_margin_top = 6.0
+	pill_style.content_margin_bottom = 6.0
+	key_pill.add_theme_stylebox_override("panel", pill_style)
+	top_row.add_child(key_pill)
+
+	var key_row := HBoxContainer.new()
+	key_row.add_theme_constant_override("separation", 6)
+	key_pill.add_child(key_row)
+
+	var key_pic := TextureRect.new()
+	key_pic.texture = KEY_ICON
+	key_pic.custom_minimum_size = Vector2(24, 24)
+	key_pic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	key_pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	key_pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	key_row.add_child(key_pic)
+
+	var keys := Label.new()
+	keys.theme_type_variation = &"BodyLabel"
+	keys.text = tr("Ключи: %d") % Meta.case_keys()
+	key_row.add_child(keys)
+
+	# Витрина кота (используется и для результата, и для анимации прокрутки).
+	var stage := VBoxContainer.new()
+	stage.custom_minimum_size.y = 176.0
+	stage.alignment = BoxContainer.ALIGNMENT_CENTER
+	stage.add_theme_constant_override("separation", 6)
+	vbox.add_child(stage)
+
+	var portrait := TextureRect.new()
+	portrait.custom_minimum_size = Vector2(124, 124)
+	portrait.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	portrait.texture = ART.cat_texture(preview_id) if not cat.is_empty() else CASE_ICON
+	portrait.modulate = Color.WHITE
+	stage.add_child(portrait)
+
+	var name_label := Label.new()
+	name_label.theme_type_variation = &"HeaderLabel"
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	name_label.text = tr(String(preview_cat.get("name", ""))) if not cat.is_empty() else ""
+	name_label.visible = not name_label.text.is_empty()
+	stage.add_child(name_label)
+
+	var meta_label := Label.new()
+	meta_label.theme_type_variation = &"HintLabel"
+	meta_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	meta_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if not cat.is_empty():
+		var rarity := String(cat.get("rarity", "common"))
+		var dup_gems := int(result.get("gems", 0))
+		var dup_text := (" · " + tr("Дубликат: +%d гемов") % dup_gems) if dup_gems > 0 else ""
+		meta_label.text = "%s · %s%s" % ["★".repeat(DATA.rarity_stars(rarity)), tr(DATA.rarity_name(rarity)), dup_text]
+	elif Meta.case_keys() < 1:
+		meta_label.text = tr("Ключ выдаётся на 7-й день ежедневных наград")
+	else:
+		meta_label.visible = false
+	stage.add_child(meta_label)
+
+	# Кнопки действия: открыть / пропустить прокрутку.
+	var open_btn := Button.new()
+	open_btn.name = "OpenCase"
+	open_btn.text = tr("Открыть за 1 ключ")
+	open_btn.theme_type_variation = &"PrimaryButton"
+	open_btn.custom_minimum_size.y = 72
+	open_btn.disabled = Meta.case_keys() < 1
+	vbox.add_child(open_btn)
+
+	var skip_btn := Button.new()
+	skip_btn.name = "SkipReveal"
+	skip_btn.text = tr("Показать результат")
+	skip_btn.theme_type_variation = &"SecondaryButton"
+	skip_btn.custom_minimum_size.y = 68
+	skip_btn.visible = false
+	skip_btn.pressed.connect(_finish_reveal)
+	vbox.add_child(skip_btn)
+
+	var error := Label.new()
+	error.theme_type_variation = &"HintLabel"
+	error.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	error.visible = false
+	vbox.add_child(error)
+
+	var dup_hint := Label.new()
+	dup_hint.theme_type_variation = &"HintLabel"
+	dup_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	dup_hint.text = tr("Дубликат: +%d гемов") % DATA.CASE_DUPLICATE_GEMS
+	vbox.add_child(dup_hint)
+
+	open_btn.pressed.connect(func() -> void:
+		if _reveal != null:
+			return
+		open_btn.disabled = true
+		var outcome := Meta.open_case()
+		if outcome.is_empty():
+			open_btn.disabled = Meta.case_keys() < 1
+			error.text = tr("Не удалось сохранить награду")
+			error.visible = true
+			return
+		error.visible = false
+		keys.text = tr("Ключи: %d") % Meta.case_keys()
+		open_btn.visible = false
+		skip_btn.visible = true
+		_play_reveal(outcome.id, portrait, name_label, meta_label))
+
+	# --- Сетка котов в кейсе (2 колонки) ---
+	_label(tr("Коты в кейсе"), "HeaderLabel")
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	_list.add_child(grid)
+	for id: String in DATA.CASE_WEIGHTS:
+		grid.add_child(_case_cat_tile(DATA.cat(id), int(DATA.CASE_WEIGHTS[id]), Meta.is_cat_unlocked(id)))
+
+
+func _case_cat_tile(cat: Dictionary, chance: int, unlocked: bool) -> PanelContainer:
+	var rarity := String(cat.get("rarity", "common"))
+	var border_color: Color = RARITY_BORDER.get(rarity, Color("BD9777"))
+
+	var tile := PanelContainer.new()
+	tile.name = "CaseCat_" + String(cat.get("id", ""))
+	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("FFF2DD")
+	style.border_color = border_color
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(16)
+	style.set_content_margin_all(12.0)
+	tile.add_theme_stylebox_override("panel", style)
+
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 6)
+	tile.add_child(col)
+
+	var header := HBoxContainer.new()
+	col.add_child(header)
+
+	var stars := Label.new()
+	stars.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stars.theme_type_variation = &"HintLabel"
+	stars.add_theme_color_override("font_color", border_color.darkened(0.1))
+	stars.text = "★".repeat(DATA.rarity_stars(rarity))
+	header.add_child(stars)
+
+	var odds_pill := PanelContainer.new()
+	var odds_style := StyleBoxFlat.new()
+	odds_style.bg_color = Color("EFE0C8")
+	odds_style.set_corner_radius_all(10)
+	odds_style.content_margin_left = 8.0
+	odds_style.content_margin_right = 8.0
+	odds_style.content_margin_top = 2.0
+	odds_style.content_margin_bottom = 2.0
+	odds_pill.add_theme_stylebox_override("panel", odds_style)
+	header.add_child(odds_pill)
+
+	var odds := Label.new()
+	odds.name = "Chance"
+	odds.theme_type_variation = &"HintLabel"
+	odds.text = "%d%%" % chance
+	odds_pill.add_child(odds)
+
+	var cat_tex := ART.cat_texture(String(cat.get("id", "")))
+	if cat_tex != null:
+		var pic := TextureRect.new()
+		pic.custom_minimum_size = Vector2(82, 82)
+		pic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pic.texture = cat_tex
+		pic.modulate = Color.WHITE if unlocked else Color(1, 1, 1, 0.72)
+		col.add_child(pic)
+	else:
+		var ph := Label.new()
+		ph.custom_minimum_size = Vector2(82, 82)
+		ph.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		ph.theme_type_variation = &"TitleLabel"
+		ph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		ph.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		ph.text = tr(String(cat.get("name", "?"))).left(1) if unlocked else "?"
+		col.add_child(ph)
+
+	var title := Label.new()
+	title.theme_type_variation = &"BodyLabel"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title.text = tr(String(cat.get("name", "")))
+	col.add_child(title)
+
+	var state := Label.new()
+	state.theme_type_variation = &"HintLabel"
+	state.add_theme_font_size_override("font_size", 16)
+	state.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	state.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	state.text = tr("В кафе") if unlocked else tr(DATA.rarity_name(rarity))
+	col.add_child(state)
+	return tile
+
+
+func _play_reveal(id: String, portrait: TextureRect, name_label: Label, meta_label: Label) -> void:
+	_scroll.set_deferred("scroll_vertical", 0)
+	var faces := DATA.CASE_WEIGHTS.keys()
+	var apply_face := func(face_id: String) -> void:
+		var c: Dictionary = DATA.cat(face_id)
+		var rarity := String(c.get("rarity", "common"))
+		portrait.texture = ART.cat_texture(face_id)
+		portrait.modulate = Color.WHITE
+		name_label.text = tr(String(c.get("name", "")))
+		meta_label.text = "%s · %s" % ["★".repeat(DATA.rarity_stars(rarity)), tr(DATA.rarity_name(rarity))]
+	apply_face.call(String(faces[0]))
+	_reveal = create_tween()
+	# ponytail: decorative four-cat reel, no second roll; the saved result owns the final frame.
+	for i in range(1, 10):
+		var face: String = id if i == 9 else String(faces[i % faces.size()])
+		_reveal.tween_interval(0.045 + i * i * 0.0025)
+		_reveal.tween_callback(func() -> void:
+			apply_face.call(face)
+			_case_feedback())
+	_reveal.tween_interval(0.12)
+	_reveal.finished.connect(_finish_reveal)
+	_relayout()
+
+func _stop_reveal() -> void:
+	if _reveal != null:
+		_reveal.kill()
+		_reveal = null
+
+func _finish_reveal() -> void:
+	_stop_reveal()
+	for child in _list.get_children():
+		_list.remove_child(child)
+		child.queue_free()
+	_build_case(true)
+	_scroll.set_deferred("scroll_vertical", 0)
+	_relayout()
+	_result_accent()
+
+## Отдельный акцент финального кадра: не тот же тик, что у прокрутки.
+func _result_accent() -> void:
+	if not visible:
+		return
+	Haptics.impact(HAPTICS.ImpactStyle.MEDIUM)
+	if not SaveManager.get_value("sound_enabled", true):
+		return
+	if _accent_player == null:
+		_accent_player = AudioStreamPlayer.new()
+		var wave := AudioStreamWAV.new()
+		wave.mix_rate = 22050
+		var pcm := PackedByteArray()
+		# Две ноты вверх: короткий «динь», синтез без внешних файлов.
+		for i in 2600:
+			var note := 523.25 if i < 1100 else 784.0
+			pcm.append(roundi(52.0 * sin(i * TAU * note / 22050.0) * exp(-i / 700.0)) & 255)
+		wave.data = pcm
+		_accent_player.stream = wave
+		add_child(_accent_player)
+	_accent_player.play()
+
+func _case_feedback() -> void:
+	if not visible:
+		return
+	var now := Time.get_ticks_msec()
+	if now - _last_tick < 45:
+		return
+	_last_tick = now
+	Haptics.selection()
+	if SaveManager.get_value("sound_enabled", true):
+		_play_case_tick()
+
+func _play_case_tick() -> void:
+	if _tick_player == null:
+		_tick_player = AudioStreamPlayer.new()
+		var wave := AudioStreamWAV.new()
+		wave.mix_rate = 22050
+		var pcm := PackedByteArray()
+		# Short, damped percussion; no external sample needed.
+		for i in 330:
+			pcm.append(roundi(46.0 * sin(i * 0.38) * exp(-i / 37.0)) & 255)
+		wave.data = pcm
+		_tick_player.stream = wave
+		add_child(_tick_player)
+	_tick_player.play()
+
+func _update_clock() -> void:
+	if _tab != 1 or not is_instance_valid(_clock):
+		return
+	if visible and _daily_day != Meta.local_day():
+		_rebuild()
+		_relayout()
+		return
+	var seconds := Meta.seconds_until_daily_reset()
+	_clock.text = tr("Обновление через %02d:%02d:%02d") % [seconds / 3600, (seconds / 60) % 60, seconds % 60]
 
 # --- Коты (GDD §8.2) ---------------------------------------------------------
 
 func _build_cats() -> void:
+	var active_id := String(SaveManager.get_value("active_barista", ""))
+	if active_id.is_empty() and not Meta.unlocked_cats.is_empty():
+		active_id = String(Meta.unlocked_cats[0])
 	_label(TranslationServer.translate("Открыто: %d / %d · бонус +%d%% за заказ") % [
-		Meta.cat_count(), DATA.CATS.size(), Meta.cat_bonus_percent(),
+		Meta.cat_count(), DATA.CATS.size(), Meta.cat_bonus_percent(active_id),
 	], "BodyLabel")
 	for item in DATA.CATS:
 		var cat: Dictionary = item
+		var id := String(cat.get("id", ""))
+		var unlocked := Meta.is_cat_unlocked(id)
+		var selectable := unlocked and not bool(cat.get("cosmetic", false))
 		var card := CAT_CARD.instantiate()
 		_list.add_child(card)
-		card.setup(cat, Meta.is_cat_unlocked(String(cat.get("id", ""))))
+		card.setup(cat, unlocked, "", selectable, id == active_id)
+		if selectable:
+			card.selected.connect(func(cat_id: String) -> void:
+				barista_selected.emit(cat_id)
+				_rebuild()
+				_relayout())
 
 
 func _label(text: String, variation: StringName) -> Label:

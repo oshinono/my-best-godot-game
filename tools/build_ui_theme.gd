@@ -2,273 +2,26 @@ extends SceneTree
 
 ## Сборка единой темы интерфейса: res://resources/ui_theme.tres.
 ##
-## Арт в assets/ui/** — экспорт листа спрайтов в 4x с прозрачными полями
-## (у popup_panel ~12% сверху и снизу, у popup_list_card — половина ширины).
-## С полями 9-slice режет пустоту, поэтому генератор:
-##   1) срезает поля и ужимает арт до проектного размера (база 720x1280),
-##      кладёт PNG в assets/ui/theme/ (1x — для StyleBoxTexture, 2x — картинки);
-##   2) собирает Theme с Type Variations (PrimaryButton, PopupFrame, ...).
-## Тема подключена в Project Settings → GUI → Theme → Custom и задаёт ТОЛЬКО
-## вариации: стандартные Button/Label/Panel не трогает.
+## Единственный источник арта — assets/ui/theme/ (готовые PNG проектного
+## размера, 1x для StyleBoxTexture). Тема подключена в Project Settings → GUI →
+## Theme → Custom: задаёт базовый цвет текста Label/Button и Type Variations.
 ##
-## Запуск (два шага: между ними Godot импортирует новые PNG):
-##   godot --headless --path . -s res://tools/build_ui_theme.gd -- art
-##   godot --headless --path . --import
+## Запуск:
 ##   godot --headless --path . -s res://tools/build_ui_theme.gd -- theme
 
-const SRC_DIRS := [
-	"res://assets/ui/hud/",
-	"res://assets/ui/buttons/",
-	"res://assets/ui/panels/",
-	"res://assets/ui/cafe/",
-	"res://assets/ui/boosters/",
-	"res://assets/ui/tutorial/",
-]
-const OUT_DIR := "res://assets/ui/theme/"
 const THEME_PATH := "res://resources/ui_theme.tres"
-
-## Арт для StyleBoxTexture: рисуется 1:1 (кромки 9-slice в пикселях текстуры),
-## поэтому ужимаем ровно до проектной высоты.
-const BOX_ART := {
-	"popup_panel": 550,
-	"popup_primary_button": 76,
-	"popup_secondary_button": 76,
-	"popup_danger_button": 76,
-	"tab_active": 80,
-	"tab_inactive": 80,
-	"popup_booster_card": 52,
-	"popup_list_card": 80,
-	"cafe_top_bar": 80,
-	"btn_blue": 88,
-}
-## Тот же арт в другой высоте (вариации поменьше): имя файла → [арт, высота].
-const BOX_ALIASES := {
-	"button_small": ["popup_secondary_button", 64],
-}
-## Картинки (TextureRect / иконки кнопок): масштабируются при отрисовке,
-## поэтому храним в 2x от проектной высоты — на ретине не мылятся.
-## Кнопочный арт с толстой тёмно-коричневой обводкой (нарисована в PNG, снизу
-## толще — «тень»). Её срезаем при экспорте (см. _strip_outline); у иллюстраций
-## (магазин, значок уровня, предметы) обводка — стиль, их не трогаем.
-const STRIP_OUTLINE := [
-	"popup_primary_button", "popup_secondary_button", "popup_danger_button",
-	"tab_active", "tab_inactive", "btn_blue", "btn_play",
-	"popup_booster_card", "order_card", "bar_bg",
-	# Карточки, на которые тоже тапают: плитки дней, карточки котов/заданий.
-	"cafe_product_card", "popup_list_card",
-]
-## Порог «тёмного» пикселя обводки (яркость HSV) и второй, мягче, — для
-## полупрозрачной каймы на стыке обводки и цвета кнопки.
-const OUTLINE_DARK := 0.45
-const OUTLINE_EDGE := 0.62
-## Вместо срезанной толстой обводки кнопкам рисуем свою тонкую — внутрь
-## силуэта (_add_outline): размер арта и кромки 9-slice не меняются.
-## Ширина — в пикселях 1x; у арта-картинок (2x) — вдвое больше.
-const BUTTON_OUTLINE := [
-	"popup_primary_button", "popup_secondary_button", "popup_danger_button",
-	"tab_active", "tab_inactive", "btn_blue", "btn_play", "popup_booster_card",
-]
-const BUTTON_OUTLINE_WIDTH := 2.0
-const BUTTON_OUTLINE_COLOR := Color("5B3A29")
-
-const IMAGE_ART := {
-	"loading_wordmark": 92,
-	"cafe_product_card": 191,
-	"cafe_coin_counter": 60,
-	"level_badge_main": 64,
-	"bar_bg": 35,
-	"icon_energy_main": 46,
-	"icon_coin_main": 46,
-	"icon_gem_main": 46,
-	"icon_coin": 36,
-	"icon_gem": 36,
-	"icon_energy": 36,
-	"plus_badge": 24,
-	"icon_settings": 52,
-	"icon_menu": 52,
-	"btn_play": 104,
-	"notif_dot": 22,
-	"shop": 96,
-	"order_card": 64,
-	"icon_inventory": 52,
-	"queue_full": 64,
-	"barista_slot": 64,
-	"badge_happy": 32,
-	"badge_waiting": 32,
-	"badge_angry": 32,
-	"hammer": 64, "shuffle": 64, "magnet": 64,
-	"hand_pointer_1": 96, "hand_pointer_2": 96, "hand_pointer_3": 96,
-	"arrow_hint": 96,
-}
+const ART := "res://assets/ui/theme/"
 
 const TEXT := Color("4A3A2E")
 const MUTED := Color("8A7566")
 
 
 func _init() -> void:
-	var args := OS.get_cmdline_user_args()
-	if args.has("art"):
-		_build_art()
-	elif args.has("theme"):
+	if OS.get_cmdline_user_args().has("theme"):
 		_build_theme()
 	else:
-		push_error("build_ui_theme: укажите шаг: -- art | -- theme")
+		push_error("build_ui_theme: укажите шаг: -- theme")
 	quit()
-
-
-# --- Шаг 1: арт ---------------------------------------------------------------
-
-func _build_art() -> void:
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT_DIR))
-	for base in BOX_ART:
-		_export(base, int(BOX_ART[base]), base)
-	for out_name in BOX_ALIASES:
-		var alias: Array = BOX_ALIASES[out_name]
-		_export(String(alias[0]), int(alias[1]), out_name)
-	_export_board_frame()
-	for base in IMAGE_ART:
-		_export(base, int(IMAGE_ART[base]) * 2, base, 2.0)
-	print("[ui_theme] арт готов: ", OUT_DIR)
-
-
-func _export(base: String, height: int, out_name: String, scale := 1.0) -> void:
-	var src := _find(base)
-	if src == "":
-		push_error("[ui_theme] нет арта " + base)
-		return
-	var img := Image.new()
-	if img.load(ProjectSettings.globalize_path(src)) != OK:
-		push_error("[ui_theme] не читается " + src)
-		return
-	img.convert(Image.FORMAT_RGBA8)
-	if STRIP_OUTLINE.has(base):
-		_strip_outline(img)
-	var used := img.get_used_rect()
-	if used.size.x > 0 and used.size.y > 0:
-		img = img.get_region(used)
-	var k := float(height) / float(img.get_height())
-	img.resize(maxi(1, roundi(img.get_width() * k)), height, Image.INTERPOLATE_LANCZOS)
-	if BUTTON_OUTLINE.has(base):
-		_add_outline(img, BUTTON_OUTLINE_WIDTH * scale, BUTTON_OUTLINE_COLOR)
-	img.save_png(ProjectSettings.globalize_path(OUT_DIR + out_name + ".png"))
-
-
-## Срезать тёмную обводку кнопки: заливка от прозрачного края внутрь по
-## тёмным пикселям (они становятся прозрачными) до цветного тела кнопки.
-## Тёмные детали внутри (рисунок чашки на btn_play) снаружи недостижимы
-## и остаются. Вторым проходом убираем тёмную кайму на стыке.
-static func _strip_outline(img: Image) -> void:
-	var w := img.get_width()
-	var h := img.get_height()
-	var state := PackedByteArray()  # 0 — не тронут, 1 — снаружи/срезан
-	state.resize(w * h)
-	var stack: Array[Vector2i] = []
-	for x in w:
-		stack.append(Vector2i(x, 0))
-		stack.append(Vector2i(x, h - 1))
-	for y in h:
-		stack.append(Vector2i(0, y))
-		stack.append(Vector2i(w - 1, y))
-	while not stack.is_empty():
-		var p: Vector2i = stack.pop_back()
-		if p.x < 0 or p.y < 0 or p.x >= w or p.y >= h:
-			continue
-		var i := p.y * w + p.x
-		if state[i] == 1:
-			continue
-		var c := img.get_pixelv(p)
-		if c.a > 0.05 and c.v >= OUTLINE_DARK:
-			continue
-		state[i] = 1
-		img.set_pixelv(p, Color(0, 0, 0, 0))
-		stack.append(Vector2i(p.x + 1, p.y))
-		stack.append(Vector2i(p.x - 1, p.y))
-		stack.append(Vector2i(p.x, p.y + 1))
-		stack.append(Vector2i(p.x, p.y - 1))
-	# Кайма: соседи срезанной области, всё ещё заметно тёмные.
-	var edge: Array[Vector2i] = []
-	for y in range(1, h - 1):
-		for x in range(1, w - 1):
-			if state[y * w + x] == 1:
-				continue
-			if state[y * w + x - 1] == 1 or state[y * w + x + 1] == 1 \
-					or state[(y - 1) * w + x] == 1 or state[(y + 1) * w + x] == 1:
-				if img.get_pixel(x, y).v < OUTLINE_EDGE:
-					edge.append(Vector2i(x, y))
-	for p in edge:
-		img.set_pixelv(p, Color(0, 0, 0, 0))
-
-
-## Тонкая обводка внутрь силуэта: пиксель тела красится в цвет обводки по
-## расстоянию до ближайшего прозрачного (край картинки — тоже прозрачный),
-## с полупиксельным сглаживанием на внутренней кромке.
-static func _add_outline(img: Image, width: float, color: Color) -> void:
-	var w := img.get_width()
-	var h := img.get_height()
-	var src := img.duplicate() as Image
-	var reach := ceili(width) + 1
-	for y in h:
-		for x in w:
-			var c := src.get_pixel(x, y)
-			if c.a <= 0.0:
-				continue
-			var best := float(reach + 1)
-			for dy in range(-reach, reach + 1):
-				for dx in range(-reach, reach + 1):
-					var nx := x + dx
-					var ny := y + dy
-					if nx >= 0 and ny >= 0 and nx < w and ny < h and src.get_pixel(nx, ny).a >= 0.5:
-						continue
-					best = minf(best, sqrt(float(dx * dx + dy * dy)))
-			var k := clampf(width + 0.5 - best, 0.0, 1.0)
-			if k > 0.0:
-				img.set_pixel(x, y, Color(c.lerp(color, k), c.a))
-
-
-## Рамка поля: в экспорте листа «прозрачный» центр — нарисованная шахматка
-## (непрозрачные белые и серые клетки). Заливкой от центра делаем её
-## по-настоящему прозрачной: заливка идёт по светлым ненасыщенным пикселям и
-## останавливается на тёмной обводке рамки.
-func _export_board_frame() -> void:
-	var src := "res://assets/ui/board/field_frame_512.png"
-	var img := Image.new()
-	if img.load(ProjectSettings.globalize_path(src)) != OK:
-		push_error("[ui_theme] нет арта " + src)
-		return
-	img.convert(Image.FORMAT_RGBA8)
-	var w := img.get_width()
-	var h := img.get_height()
-	var seen := PackedByteArray()
-	seen.resize(w * h)
-	var stack: Array[Vector2i] = [Vector2i(w / 2, h / 2)]
-	var cleared := 0
-	while not stack.is_empty():
-		var p: Vector2i = stack.pop_back()
-		if p.x < 0 or p.y < 0 or p.x >= w or p.y >= h:
-			continue
-		var i := p.y * w + p.x
-		if seen[i] == 1:
-			continue
-		seen[i] = 1
-		var c := img.get_pixelv(p)
-		if c.s > 0.18 or c.v < 0.62:
-			continue
-		img.set_pixelv(p, Color(0, 0, 0, 0))
-		cleared += 1
-		stack.append(Vector2i(p.x + 1, p.y))
-		stack.append(Vector2i(p.x - 1, p.y))
-		stack.append(Vector2i(p.x, p.y + 1))
-		stack.append(Vector2i(p.x, p.y - 1))
-	img.save_png(ProjectSettings.globalize_path(OUT_DIR + "field_frame.png"))
-	print("[ui_theme] рамка поля: прозрачных пикселей ", cleared, " из ", w * h)
-
-
-func _find(base: String) -> String:
-	for dir in SRC_DIRS:
-		var path: String = dir + base + ".png"
-		if FileAccess.file_exists(path):
-			return path
-	return ""
 
 
 # --- Шаг 2: тема --------------------------------------------------------------
@@ -276,31 +29,106 @@ func _find(base: String) -> String:
 func _build_theme() -> void:
 	var theme := Theme.new()
 
+	# Базовый цвет текста: Label.new()/Button.new() без вариации не белые.
+	theme.set_color("font_color", "Label", TEXT)
+	_button_text(theme, "Button", 24)
+	theme.clear_font_size("font_size", "Button")  # размер — по умолчанию движка
+
+	# Плоские кнопки (чистая вёрстка StyleBoxFlat, без растягивания PNG).
 	for spec: Array in [
 		["PrimaryButton", "efc080", 24], ["SecondaryButton", "fff2dd", 24],
-		["DangerButton", "f7d7ca", 24], ["TabButton", "fff2dd", 24],
-		["BoosterButton", "ffe6bf", 18], ["SquareButton", "fff2dd", 22],
+		["DangerButton", "f7d7ca", 24], ["BuyButton", "efc080", 22],
+		["TabButton", "fff2dd", 24], ["SquareButton", "fff2dd", 22],
 		["SmallButton", "fff2dd", 22], ["GeneratorButton", "e0ebd6", 22],
-		["BadgeButton", "a06940", 22], ["OrderSurface", "fff2dd", 22],
+		["BadgeButton", "a06940", 22],
 	]:
 		var variation: String = spec[0]
 		theme.set_type_variation(variation, "Button")
-		var box := _surface(spec[1], Vector4(12, 6, 12, 8))
-		_states(theme, variation, box)
+		_states(theme, variation, _surface(spec[1], Vector4(12, 6, 12, 8)))
 		_button_text(theme, variation, spec[2])
 		theme.set_constant("icon_max_width", variation, 52)
 		theme.set_constant("h_separation", variation, 8)
+
+	# Облачко заказа на главном экране (1-в-1 с design/references/main_hud.jpg).
+	theme.set_type_variation("OrderSurface", "Button")
+	var order_cloud := _flat(Color("fffdf8"), Color("6b4226"), 3)
+	order_cloud.set_corner_radius_all(28)
+	order_cloud.set_content_margin_all(10.0)
+	order_cloud.shadow_color = Color("3b1e0c44")
+	order_cloud.shadow_size = 4
+	order_cloud.shadow_offset = Vector2(0, 3)
+	_states(theme, "OrderSurface", order_cloud)
+	_button_text(theme, "OrderSurface", 20)
+
+	# Зелёная кнопка «Подать!» внутри готового облачка заказа.
+	theme.set_type_variation("ServeButton", "Button")
+	var serve_box := _flat(Color("65c452"), Color("3b7a2c"), 2)
+	serve_box.set_corner_radius_all(16)
+	serve_box.content_margin_left = 14.0
+	serve_box.content_margin_right = 14.0
+	serve_box.content_margin_top = 4.0
+	serve_box.content_margin_bottom = 6.0
+	_states(theme, "ServeButton", serve_box)
+	_button_text(theme, "ServeButton", 20, Color("ffffff"))
+	theme.set_color("font_outline_color", "ServeButton", Color("2c5e20"))
+	theme.set_constant("outline_size", "ServeButton", 4)
+	var tab_on := _surface("efc080", Vector4(12, 6, 12, 8))
+	theme.set_stylebox("pressed", "TabButton", tab_on)
+	theme.set_stylebox("hover_pressed", "TabButton", tab_on)
 
 	for spec: Array in [
 		["ActionFrame", "PanelContainer", Vector4(28, 24, 28, 24)],
 		["PopupFrame", "PanelContainer", Vector4(36, 32, 36, 32)],
 		["ListCard", "PanelContainer", Vector4(92, 16, 26, 16)],
 		["BottomBar", "PanelContainer", Vector4(14, 8, 14, 8)],
-		["WalletSurface", "Panel", Vector4.ZERO],
+		["CafeTopBar", "PanelContainer", Vector4(12, 8, 12, 8)],
+		["CoinCounter", "PanelContainer", Vector4(12, 6, 12, 6)],
 		["RewardSurface", "Panel", Vector4.ZERO],
 	]:
 		theme.set_type_variation(spec[0], spec[1])
 		theme.set_stylebox("panel", spec[0], _surface("fff2dd", spec[2]))
+
+	# Зелёная круглая кнопка «+» внутри пилюли энергии (как на design/references/main_hud.jpg).
+	theme.set_type_variation("EnergyPlus", "PanelContainer")
+	var eplus := _flat(Color("65c452"), Color("3b7a2c"), 2)
+	eplus.set_corner_radius_all(16)
+	eplus.set_content_margin_all(0.0)
+	theme.set_stylebox("panel", "EnergyPlus", eplus)
+
+	# Пилюли ресурсов в шапке (как на design/references/main_hud.jpg: тёплое дерево).
+	theme.set_type_variation("WalletSurface", "Panel")
+	var wallet_box := _flat(Color("a66e45"), Color("5a341c"), 3)
+	wallet_box.set_corner_radius_all(20)
+	wallet_box.set_content_margin_all(0.0)
+	wallet_box.shadow_color = Color("3b1e0c55")
+	wallet_box.shadow_size = 3
+	wallet_box.shadow_offset = Vector2(0, 2)
+	theme.set_stylebox("panel", "WalletSurface", wallet_box)
+
+	# Нижний деревянный док-бар на главном экране (4 иконки навигации).
+	theme.set_type_variation("MainDock", "PanelContainer")
+	var dock_box := _flat(Color("d9a77a"), Color("5a341c"), 3)
+	dock_box.set_corner_radius_all(22)
+	dock_box.corner_radius_bottom_left = 10
+	dock_box.corner_radius_bottom_right = 10
+	dock_box.content_margin_left = 16.0
+	dock_box.content_margin_top = 8.0
+	dock_box.content_margin_right = 16.0
+	dock_box.content_margin_bottom = 8.0
+	dock_box.shadow_color = Color("3b1e0c55")
+	dock_box.shadow_size = 4
+	dock_box.shadow_offset = Vector2(0, 3)
+	theme.set_stylebox("panel", "MainDock", dock_box)
+
+	# Облачко заказа на главном экране.
+	theme.set_type_variation("OrderCard", "Panel")
+	var order_box := _flat(Color("fffdf8"), Color("6b4226"), 3)
+	order_box.set_corner_radius_all(24)
+	order_box.set_content_margin_all(0.0)
+	order_box.shadow_color = Color("3b1e0c44")
+	order_box.shadow_size = 4
+	order_box.shadow_offset = Vector2(0, 3)
+	theme.set_stylebox("panel", "OrderCard", order_box)
 
 	# Тост (заказ выполнен, продажа…): тёмная плашка, светлый текст.
 	theme.set_type_variation("Toast", "PanelContainer")
@@ -370,6 +198,15 @@ func _build_theme() -> void:
 	theme.set_type_variation("ChipSelected", "PanelContainer")
 	theme.set_stylebox("panel", "ChipSelected", _flat(Color("FFF3D6"), Color("E0A63C"), 3))
 
+	# Выпадающий список (OptionButton → PopupMenu) в стиле остальных попапов.
+	theme.set_stylebox("panel", "PopupMenu", _surface("fff2dd", Vector4(12, 10, 12, 10)))
+	theme.set_stylebox("hover", "PopupMenu", _surface("efc080", Vector4(10, 6, 10, 6)))
+	theme.set_font_size("font_size", "PopupMenu", 24)
+	theme.set_color("font_color", "PopupMenu", TEXT)
+	theme.set_color("font_hover_color", "PopupMenu", TEXT)
+	theme.set_color("font_disabled_color", "PopupMenu", MUTED)
+	theme.set_constant("v_separation", "PopupMenu", 12)
+
 	# Текст.
 	_label(theme, "TitleLabel", 34, TEXT)
 	_label(theme, "HeaderLabel", 26, TEXT)
@@ -394,12 +231,30 @@ func _states(theme: Theme, variation: String, box: StyleBoxFlat) -> void:
 	focus.border_color = Color("80522e")
 	theme.set_stylebox("focus", variation, focus)
 
+## StyleBoxTexture из assets/ui/theme/: m — кромки 9-slice L,T,R,B, c — поля контента.
+func _tex(art: String, m: Vector4, c: Vector4, tint := Color.WHITE, region := Rect2()) -> StyleBoxTexture:
+	var box := StyleBoxTexture.new()
+	box.texture = load(ART + art + ".png") as Texture2D
+	if region.size != Vector2.ZERO:
+		box.region_rect = region
+	box.texture_margin_left = m.x
+	box.texture_margin_top = m.y
+	box.texture_margin_right = m.z
+	box.texture_margin_bottom = m.w
+	box.content_margin_left = c.x
+	box.content_margin_top = c.y
+	box.content_margin_right = c.z
+	box.content_margin_bottom = c.w
+	box.modulate_color = tint
+	return box
+
+
 func _button_text(theme: Theme, variation: String, size: int, color := TEXT) -> void:
 	theme.set_font_size("font_size", variation, size)
 	for state in ["font_color", "font_hover_color", "font_pressed_color",
 			"font_hover_pressed_color", "font_focus_color"]:
 		theme.set_color(state, variation, color)
-	theme.set_color("font_disabled_color", variation, Color(color, 0.5))
+	theme.set_color("font_disabled_color", variation, Color(color, 0.55))
 	for state in ["icon_normal_color", "icon_hover_color", "icon_pressed_color",
 			"icon_hover_pressed_color", "icon_focus_color"]:
 		theme.set_color(state, variation, Color.WHITE)

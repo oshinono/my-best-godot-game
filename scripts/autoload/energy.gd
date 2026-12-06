@@ -99,6 +99,19 @@ func add(amount: int) -> void:
 	energy_changed.emit(_value, maximum)
 
 
+func grant_changes(amount: int) -> Dictionary:
+	if amount <= 0:
+		return {}
+	var value := mini(maximum, _value + amount)
+	var next_ts := Time.get_unix_time_from_system() + _regen_seconds if value == maximum else _next_ts
+	return {"energy": value, "energy_next_ts": next_ts, "energy_ts": maxf(0.0, next_ts - _regen_seconds)}
+
+func sync_grant() -> void:
+	_value = int(SaveManager.get_value("energy"))
+	_next_ts = float(SaveManager.get_value("energy_next_ts"))
+	_seconds_left = maxf(0.0, _next_ts - Time.get_unix_time_from_system())
+	energy_changed.emit(_value, maximum)
+
 # --- Внутреннее --------------------------------------------------------------
 
 ## Абсолютное время следующего тика. Новый ключ энергия-независим:
@@ -122,7 +135,7 @@ func _apply_offline() -> void:
 	if is_full():
 		_next_ts = now + _regen_seconds
 	else:
-		if _next_ts <= 0.0:
+		if _next_ts <= 0.0 or _next_ts > now + _regen_seconds:
 			_next_ts = now + _regen_seconds
 		if now >= _next_ts:
 			var ticks := int((now - _next_ts) / _regen_seconds) + 1
@@ -143,6 +156,8 @@ func _tick() -> void:
 		_seconds_left = _regen_seconds
 		return
 
+	if _next_ts > now + _regen_seconds:
+		_next_ts = now + _regen_seconds
 	if now < _next_ts:
 		_seconds_left = _next_ts - now
 		return

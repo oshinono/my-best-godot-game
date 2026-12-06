@@ -17,7 +17,6 @@ extends RefCounted
 ##
 ## Берём через preload (без class_name) — см. комментарий у ORDER_MANAGER в game.gd.
 
-const SETTING := "dev/selftest/enabled"
 const CMDLINE_FLAG := "--selftest"
 ## Результат пишется ещё и в файл: stdout при headless-запуске через MCP
 ## перехватывается не всегда.
@@ -43,13 +42,9 @@ const THEME_ART_VARIATIONS := {
 static var _log_file: FileAccess
 
 
-## Самопроверка (и файловый лог) включена: debug-сборка + настройка/флаг.
+## Самопроверка запускается только по явному флагу вне экспортов.
 static func enabled() -> bool:
-	if not OS.is_debug_build():
-		return false
-	if bool(ProjectSettings.get_setting(SETTING, false)):
-		return true
-	return OS.get_cmdline_user_args().has(CMDLINE_FLAG)
+	return OS.has_feature("editor") and OS.get_cmdline_user_args().has(CMDLINE_FLAG)
 
 
 ## Начать файл лога заново (только если самопроверка включена).
@@ -102,7 +97,6 @@ static func _run_checks(board: Board, orders) -> bool:
 	var results := {
 		"orders": _test_orders(board, orders) > 0,
 		"progress": _test_progress(),
-		"boosters": _test_boosters(board),
 		"rewards": _test_rewards(orders),
 		"meta": _test_meta(),
 		"icons": _test_icons(),
@@ -144,7 +138,10 @@ static func _test_board(board: Board) -> bool:
 		+ (Progress.level - 1) * int(Config.get_value("board_cells_per_level")))
 	ok = board.free_cells().size() == capacity - 1 and ok
 	if capacity < board.cell_count():
-		ok = not board.try_move(second, capacity) and ok
+		ok = board._locked_empty(capacity) and not board.try_move(second, capacity) and ok
+	ok = board.try_move(second, first) and board.try_move(first, second) and ok
+	board.load_from(board.serialize() + [{"cell": first, "chain": String(Chains.COFFEE), "level": 1}])
+	ok = not board._locked_empty(first) and not board.try_move(second, first) and not board.can_merge(second, first) and ok
 	var snapshot := board.serialize()
 	board.clear()
 	ok = board.cells.size() == board.columns * board.rows and ok
@@ -156,10 +153,10 @@ static func _test_board(board: Board) -> bool:
 
 ## Проверка таблиц меты (docs/GDD.md §8): 12 котов, 7 дней стрика, декор, бонус котов.
 static func _test_meta() -> bool:
-	if META_DATA.CATS.size() != 12:
-		push_error("[selftest] meta: котов %d, ожидалось 12" % META_DATA.CATS.size())
+	if META_DATA.CATS.size() != 13:
+		push_error("[selftest] meta: котов %d, ожидалось 13" % META_DATA.CATS.size())
 		return false
-	if META_DATA.DAILY_REWARDS.size() != 7 or not META_DATA.DAILY_REWARDS[6].has("chest"):
+	if META_DATA.DAILY_REWARDS.size() != 7 or not META_DATA.DAILY_REWARDS[6].has("keys"):
 		push_error("[selftest] meta: таблица ежедневных наград не совпадает с 7-дневным стриком")
 		return false
 	if META_DATA.chest_cats().is_empty() or META_DATA.DECOR.size() < 5:
@@ -174,29 +171,10 @@ static func _test_meta() -> bool:
 	if Meta.unplaced_decor().size() > Meta.decor_count():
 		push_error("[selftest] meta: непоставленных предметов больше, чем куплено")
 		return false
-	# Свободная расстановка: каждый предмет влезает хотя бы в свою комнату.
-	for item in META_DATA.DECOR:
-		var home: Dictionary = META_DATA.room(String(item.get("room", "")))
-		var size: Vector2i = META_DATA.rotated_size(item, 0)
-		if home.is_empty() or META_DATA.area_room(Vector2i(int(home["tx"]), int(home["ty"])), size) != home:
-			push_error("[selftest] meta: предмет %s не влезает в свою комнату" % String(item.get("id", "")))
-			return false
-		if int(item.get("w", 1)) != int(item.get("h", 1)):
-			var swapped: Vector2i = META_DATA.rotated_size(item, 1)
-			if swapped != Vector2i(int(item.get("h", 1)), int(item.get("w", 1))):
-				push_error("[selftest] meta: поворот не меняет габарит у %s" % String(item.get("id", "")))
-				return false
-	# Через стену между комнатами и за план ставить нельзя.
-	if not META_DATA.area_room(Vector2i(6, 0), Vector2i(2, 1)).is_empty():
-		push_error("[selftest] meta: предмет встал на стык Кухни и Террасы")
+	if META_DATA.footprint(META_DATA.decor("sofa")) != Vector2i(2, 1):
 		return false
-	if not META_DATA.area_room(Vector2i(-1, 3), Vector2i(1, 1)).is_empty():
-		push_error("[selftest] meta: предмет встал за пределами плана")
+	if Meta.can_place("chair", META_DATA.ENTRANCE).ok or Meta.can_place("chair", Vector2i(-1, 3)).ok:
 		return false
-	for key: String in META_DATA.LEGACY_SLOT_TILES:
-		if META_DATA.room_at(META_DATA.LEGACY_SLOT_TILES[key]).is_empty():
-			push_error("[selftest] meta: старый слот %s вне комнат — сейв не перенесётся" % key)
-			return false
 	if Meta.decor_at(Vector2i(-5, -5)) != "" or bool(Meta.can_place("нет-такого", Vector2i(1, 1)).get("ok", false)):
 		push_error("[selftest] meta: пустое место занято или неизвестный предмет поставился")
 		return false
@@ -243,7 +221,7 @@ static func _test_iso() -> bool:
 		return false
 
 	var sofa: Dictionary = META_DATA.decor("sofa")
-	if META_DATA.rotated_size(sofa, 0) != Vector2i(2, 1) or META_DATA.rotated_size(sofa, 1) != Vector2i(1, 2):
+	if META_DATA.footprint(sofa) != Vector2i(2, 1):
 		push_error("[selftest] iso: поворот дивана 2×1 посчитан неверно")
 		return false
 	return true
@@ -261,7 +239,8 @@ static func _test_icons() -> bool:
 			push_error("[selftest] icons: в теме нет вариации %s" % variation)
 			return false
 		var box := theme.get_stylebox(StringName(spec[1]), variation)
-		if not box is StyleBoxFlat:
+		var has_art := (box is StyleBoxTexture and (box as StyleBoxTexture).texture != null) or box is StyleBoxFlat
+		if not has_art:
 			push_error("[selftest] icons: у %s нет арта" % variation)
 			return false
 	for icon: Texture2D in [COIN_ICON, GEM_ICON, ENERGY_ICON]:
@@ -332,47 +311,6 @@ static func _test_orders(board: Board, orders) -> int:
 	return gained
 
 
-## Проверка бустеров: шафл не теряет предметы, хаммер убирает один,
-## магнит ставит 3, гемы списываются.
-static func _test_boosters(board: Board) -> bool:
-	board.clear()
-	board.load_from([
-		{"cell": 0, "chain": String(Chains.COFFEE), "level": 1},
-		{"cell": 1, "chain": String(Chains.COFFEE), "level": 2},
-		{"cell": 2, "chain": String(Chains.PASTRY), "level": 1},
-	])
-	var before := board.serialize().size()
-	if not board.shuffle() or board.serialize().size() != before:
-		push_error("[selftest] boosters: шафл сломал поле")
-		return false
-
-	board.remove_at_cell(1)
-	if board.serialize().size() != before - 1:
-		push_error("[selftest] boosters: хаммер не убрал предмет")
-		return false
-
-	var gems_before := Wallet.gems()
-	Wallet.add_gems(50)
-	if not (Wallet.spend_gems(5) and Wallet.gems() == gems_before + 45):
-		push_error("[selftest] boosters: гемы не списались")
-		return false
-	if Wallet.spend_gems(Wallet.gems() + 1):
-		push_error("[selftest] boosters: гемы списались в минус")
-		return false
-
-	var chain := _first_unlocked_chain()
-	var placed := 0
-	for i in 3:
-		if board.spawn(chain, 1):
-			placed += 1
-	if placed != 3:
-		push_error("[selftest] boosters: магнит поставил %d из 3" % placed)
-		return false
-
-	board.clear()
-	return true
-
-
 ## Проверка наград заказа: свежий заказ даёт бонус за скорость,
 ## монеты/XP считаются из базы, реролл заменяет заказ.
 static func _test_rewards(orders) -> bool:
@@ -381,7 +319,7 @@ static func _test_rewards(orders) -> bool:
 	if float(reward.get("bonus", 1.0)) <= 1.0:
 		push_error("[selftest] rewards: свежий заказ без бонуса за скорость")
 		return false
-	if int(reward.get("seconds_left", 0)) <= 0 or int(reward["seconds_left"]) > 120:
+	if int(reward.get("seconds_left", 0)) <= 0 or int(reward["seconds_left"]) > 30:
 		push_error("[selftest] rewards: не посчитан таймер бонуса")
 		return false
 	var base: int = orders.compute_coins(order)
@@ -392,6 +330,20 @@ static func _test_rewards(orders) -> bool:
 		push_error("[selftest] rewards: XP не начислен")
 		return false
 
+	order["cat_id"] = "mimi"
+	order["patience_sec"] = 1.0
+	order["created_at"] = int(Time.get_unix_time_from_system()) - 10
+	orders.load_orders([order])
+	var migrated: Dictionary = orders.order_at(0)
+	if migrated.has("cat_id") or migrated.has("patience_sec") or orders.bonus_seconds_left(0) <= 0:
+		return false
+	orders._tick_patience(31.0)
+	if orders.order_at(0).is_empty() or orders.bonus_seconds_left(0) != 0:
+		return false
+	orders._tick_patience(95.0)
+	if not orders.order_at(0).is_empty():
+		return false
+	orders.load_orders([orders.make_order()])
 	if not orders.replace(0):
 		push_error("[selftest] rewards: реролл не сработал")
 		return false
@@ -400,10 +352,3 @@ static func _test_rewards(orders) -> bool:
 		push_error("[selftest] rewards: реролл оставил пустой слот")
 		return false
 	return true
-
-
-static func _first_unlocked_chain() -> StringName:
-	for chain in Chains.all_chains():
-		if Progress.is_generator_unlocked(chain):
-			return chain
-	return Chains.COFFEE

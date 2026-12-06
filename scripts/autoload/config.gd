@@ -11,17 +11,15 @@ const REMOTE_CONFIG_URL := ""
 
 ## Баланс по умолчанию. Все числа игры держим здесь, не разбрасываем по коду.
 var values := {
-	# Сетка 5×6: генераторы теперь стоят на поле и занимают клетки
-	# (на 4×5 становилось тесно). Референс GDD — 7×8 (docs/GDD.md §3).
-	"board_width": 5,
+	# Сетка 7×6.
+	"board_width": 7,
 	"board_height": 6,
-	"board_start_cells": 12,
-	"board_cells_per_level": 2,
+	"board_start_cells": 21,
+	"board_cells_per_level": 3,
 	"energy_max": 100,
 	"energy_regen_seconds": 60,
 	"energy_regen_amount": 1,
 	"energy_cost_spawn": 1,
-	"merge_chain_min_level": 1,
 
 	# --- Экономика (docs/GDD.md §25) ---
 	"item_value_base": 5,
@@ -30,7 +28,7 @@ var values := {
 	"order_reward_mult": 2.0,
 	"order_xp_mult": 0.5,
 	"order_speed_bonus": 1.5,
-	"order_speed_window_sec": 120,
+	"order_speed_window_sec": 30,
 	"order_reroll_cost_gems": 5,
 	"gem_chance_order": 0.1,
 	"xp_per_level_base": 50,
@@ -60,12 +58,6 @@ var values := {
 	# --- Подсказка: через N секунд без действий покачать пару для слияния ---
 	"idle_hint_seconds": 6,
 
-	# --- Бустеры (docs/GDD.md §18) ---
-	"booster_hammer_gems": 5,
-	"booster_shuffle_gems": 10,
-	"booster_magnet_gems": 15,
-	"booster_magnet_count": 3,
-	"booster_per_session_limit": 1,
 	# Стартовые гемы для тестов (dev). Перед софт-лончем выставить 0.
 	"start_gems": 60,
 
@@ -87,14 +79,10 @@ var values := {
 	"ads_use_real": false,
 	"ads_interstitial_min_interval_sec": 180,
 	# Пусто = берём тестовый unit id Google (см. Ads.TEST_UNITS).
-	"admob_app_id_ios": "",
-	"admob_app_id_android": "",
 	"admob_rewarded_unit_ios": "",
 	"admob_rewarded_unit_android": "",
 	"admob_interstitial_unit_ios": "",
 	"admob_interstitial_unit_android": "",
-	# UMP-форма согласия (GDPR/ATT) — дёргается кнопкой в настройках прототипа.
-	"consent_use_ump": true,
 
 	# --- IAP ---
 	"iap_use_real": false,
@@ -102,6 +90,7 @@ var values := {
 	# Connect / Play Console; для техспайка — тестовые товары).
 	"iap_products": "gems_small,coins_small",
 	"iap_test_sku": "gems_small",
+	"iap_first_bonus_gems": 25,
 	# Что выдавать за покупку. once=true — только при первой покупке SKU.
 	# Гранты применяются в scripts/game.gd::_on_purchase_succeeded.
 	"iap_grants": {
@@ -124,29 +113,12 @@ var values := {
 	# --- Мета: коты, ежедневная награда (GDD §8, scripts/data/meta.gd) ---
 	# Пассивный бонус за каждого открытого кота: +5% монет за выполненный заказ.
 	"cat_bonus_per_cat": 0.05,
-	# Гемы вместо кота, если все котовые сундуки уже открыты.
-	"daily_chest_gems": 15,
 
-	# --- УТП «Живая кофейня»: очередь котов (docs/GDD.md §26) ---
-	# Гость приходит раз в 20–45 с, ждёт 90 с и уходит. Терпение и награда —
-	# множители перков бариста, поэтому базовые числа не трогаются перками.
+	# --- Очередь заказов и перки бариста (docs/GDD.md §26) ---
 	"queue_refill_sec": 0.35,
-	"queue_patience_sec": 90.0,
-	# Ниже этой доли терпения полоса краснеет и кот злится.
-	"queue_patience_warn_ratio": 0.25,
-	# «Эстет» (гость-критик) ждёт дольше, если кафе уже обставлено.
-	"queue_esthete_cat": "mimi",
-	"queue_esthete_decor_min": 5,
-	"queue_esthete_bonus_sec": 30.0,
-	# Перки бариста (scripts/data/meta.gd, поле barista_perk).
-	"queue_perk_patience_mult": 1.3,
+	"queue_patience_sec": 120.0,
 	"queue_perk_reward_mult": 1.3,
-	"queue_perk_save_cooldown_sec": 60.0,
-	"queue_perk_save_bonus_sec": 20.0,
 	"queue_perk_energy_free_chance": 0.2,
-	# Окно кофейни над полем: высота в px макета 720×1280.
-	"cafe_window_height_px": 180.0,
-	"cafe_window_badge_sec": 1.6,
 }
 
 var _loaded := false
@@ -169,6 +141,15 @@ func _load() -> void:
 
 	if not REMOTE_CONFIG_URL.is_empty():
 		_fetch_remote()
+
+
+## Явный opt-in при локальном запуске проекта (CLI `-- --dev-tools` или
+## `application/config/dev_mode` в `project.godot`); в экспортах всегда false.
+static func is_dev_mode() -> bool:
+	return OS.has_feature("editor") and (
+		OS.get_cmdline_user_args().has("--dev-tools")
+		or bool(ProjectSettings.get_setting("application/config/dev_mode", false))
+	)
 
 
 func get_value(key: String) -> Variant:

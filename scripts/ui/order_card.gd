@@ -2,7 +2,7 @@ extends AspectRatioContainer
 
 ## Карточка заказа (scenes/ui/order_card.tscn): арт order_card во всю ширину
 ## колонки в своих пропорциях, в слотах — иконки нужных предметов, справа —
-## награда и таймер бонуса; на углу — значок смены заказа за гемы.
+## в правом нижнем углу награда, сверху левее значка смены — таймер бонуса; на углу — значок смены заказа за гемы.
 
 signal order_pressed
 signal reroll_pressed
@@ -10,11 +10,11 @@ signal reroll_pressed
 const ART := preload("res://scripts/data/art.gd")
 
 @onready var _items: Array[TextureRect] = [%Item1, %Item2]
-@onready var _cat: TextureRect = %Cat
 
 
 func _ready() -> void:
 	(%Card as BaseButton).pressed.connect(func() -> void: order_pressed.emit())
+	(%ServeBtn as BaseButton).pressed.connect(func() -> void: order_pressed.emit())
 	(%Reroll as BaseButton).pressed.connect(func() -> void: reroll_pressed.emit())
 
 
@@ -27,23 +27,30 @@ const MISSING_TINT := Color(0.55, 0.5, 0.45, 0.55)
 ## have — есть ли на поле каждый предмет заказа (пусто — считаем, что есть).
 func show_order(order: Dictionary, reward_coins: int, seconds_left: int,
 		have: Array = []) -> void:
-	_cat.texture = ART.cat_texture(String(order.get("cat_id", "")))
-	_cat.visible = _cat.texture != null
 	var reqs: Array = order.get("items", [])
+	var all_ready := not reqs.is_empty()
 	for i in _items.size():
 		var rect := _items[i]
 		if i < reqs.size():
 			var req: Dictionary = reqs[i]
-			rect.texture = ART.item_texture(StringName(String(req.get("chain", ""))),
-				int(req.get("level", 1)))
+			rect.visible = true
+			var chain := StringName(String(req.get("chain", "")))
+			var level := int(req.get("level", 1))
+			var tex: Texture2D = ART.item_texture(chain, level)
+			rect.texture = tex if tex != null else Placeholders.item_texture(chain, level)
 			var ready: bool = i >= have.size() or bool(have[i])
 			rect.modulate = Color.WHITE if ready else MISSING_TINT
+			if not ready:
+				all_ready = false
 		else:
+			rect.visible = false
 			rect.texture = null
-	var reward := "%d" % reward_coins
-	if seconds_left > 0:
-		reward += "\n%d:%02d" % [floori(seconds_left / 60.0), seconds_left % 60]
-	(%Reward as Label).text = reward
+	(%Plus as Control).visible = reqs.size() >= 2
+	(%ServeBtn as Control).visible = all_ready
+	(%ServeBtn as Button).text = "%s · +%d" % [tr("Подать!"), reward_coins]
+	(%InfoRow as Control).visible = not all_ready
+	(%Reward as Label).text = "%d" % reward_coins
+	(%Timer as Label).text = "%d:%02d" % [floori(seconds_left / 60.0), seconds_left % 60] if seconds_left > 0 else ""
 
 
 func set_reroll(cost: int, affordable: bool) -> void:

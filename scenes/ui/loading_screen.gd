@@ -8,7 +8,6 @@ func _ready() -> void:
 	_load_game()
 
 func _load_game() -> void:
-	var earliest_exit_ms := Time.get_ticks_msec() + 5000
 	var path := "res://scenes/game.tscn"
 	var err := ResourceLoader.load_threaded_request(path, "PackedScene")
 	if err != OK:
@@ -19,7 +18,7 @@ func _load_game() -> void:
 	while true:
 		var status := ResourceLoader.load_threaded_get_status(path, states)
 		_progress.value = states[0] * 100.0
-		if status == ResourceLoader.THREAD_LOAD_LOADED and Time.get_ticks_msec() >= earliest_exit_ms:
+		if status == ResourceLoader.THREAD_LOAD_LOADED:
 			break
 		if status == ResourceLoader.THREAD_LOAD_FAILED or status == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
 			_status.text = "Ошибка загрузки игры"

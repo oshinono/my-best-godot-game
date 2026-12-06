@@ -6,7 +6,7 @@ extends RefCounted
 ## Длина стрика ежедневной награды (GDD §8.3).
 const DAILY_DAYS := 7
 
-## 7-дневный стрик: монеты / гемы / энергия, 7-й день — «котовый сундук».
+## 7-дневный стрик: монеты / гемы / энергия, 7-й день — ключ от кейса.
 const DAILY_REWARDS: Array = [
 	{"day": 1, "coins": 150},
 	{"day": 2, "energy": 10},
@@ -14,8 +14,19 @@ const DAILY_REWARDS: Array = [
 	{"day": 4, "gems": 5},
 	{"day": 5, "coins": 600},
 	{"day": 6, "energy": 20},
-	{"day": 7, "chest": "cat"},
+	{"day": 7, "keys": 1},
 ]
+
+# Weights are percentage points. Fixed odds, including already unlocked cats.
+const CASE_WEIGHTS := {"caramel": 45, "mochi": 35, "star": 15, "saffron": 5}
+const CASE_DUPLICATE_GEMS := 15
+
+static func case_cat(roll: int) -> String:
+	for id: String in CASE_WEIGHTS:
+		roll -= int(CASE_WEIGHTS[id])
+		if roll < 0:
+			return id
+	return ""
 
 ## Перки слота бариста (УТП «Живая кофейня», GDD §26). Пустое поле
 ## `barista_perk` у кота = обычный кот без перка.
@@ -39,7 +50,7 @@ const RARITY_ICONS := {
 	"epic": "⭐⭐⭐",
 }
 
-## 12 котов (GDD §8.2). `level` — нужный уровень кофейни, `orders` — сколько
+## Коты (GDD §8.2). `level` — нужный уровень кофейни, `orders` — сколько
 ## заказов надо выполнить, `chest` — выпадает только из котового сундука.
 const CATS: Array = [
 	{
@@ -96,75 +107,56 @@ const CATS: Array = [
 		"id": "star", "name": "Звёздочка", "role": "Легенда кафе", "rarity": "epic",
 		"level": 20, "orders": 0, "chest": true, "story": "О ней пишут в путеводителях. Приходит, когда кафе уже знаменито.",
 	},
+	{
+		"id": "saffron", "name": "Шафран", "role": "Коллекционный кот", "rarity": "rare",
+		"chest": true, "cosmetic": true, "story": "Коллекционный кот",
+	},
 ]
 
 ## Декор кофейни (GDD §8.1). Покупка за монеты даёт XP; уровни кофейни гейтят котов.
-## `room` — комната; `short` — подпись; `w`/`h` — размер в тайлах изо-сетки;
-## `rot` — можно ли поворачивать (4 ракурса N/E/S/W, см. `decor_sprite`);
-## `wall` — настенный предмет, визуально вешается на заднюю стену комнаты.
-## Расстановка свободная: предмет встаёт куда угодно, лишь бы влез в одну
-## комнату и не пересёкся с другой мебелью (Meta.can_place).
-## Первые 9 id (sofa…fountain) сохранены из старой таблицы — старые сейвы не ломаются.
+## Каталог напольной мебели. Габариты прежние; используется фасад S.
 const DECOR: Array = [
-	# --- Зал ---
-	{"id": "sofa", "name": "Диван у окна", "short": "Диван", "room": "Зал", "cost": 120, "xp": 40, "w": 2, "h": 1, "rot": true},
-	{"id": "armchair", "name": "Кресло", "short": "Кресло", "room": "Зал", "cost": 180, "xp": 50, "w": 1, "h": 1, "rot": true},
-	{"id": "round_table", "name": "Круглый столик", "short": "Столик", "room": "Зал", "cost": 300, "xp": 70, "w": 1, "h": 1},
-	{"id": "chair", "name": "Стул", "short": "Стул", "room": "Зал", "cost": 200, "xp": 55, "w": 1, "h": 1, "rot": true},
-	{"id": "rug", "name": "Пушистый ковёр", "short": "Ковёр", "room": "Зал", "cost": 250, "xp": 60, "w": 3, "h": 2},
-	{"id": "bookshelf", "name": "Полка с книгами", "short": "Полка", "room": "Зал", "cost": 700, "xp": 130, "w": 1, "h": 1, "rot": true},
-	{"id": "counter", "name": "Стойка бара", "short": "Стойка", "room": "Зал", "cost": 1100, "xp": 160, "w": 3, "h": 1, "rot": true},
-	{"id": "fireplace", "name": "Камин", "short": "Камин", "room": "Зал", "cost": 1600, "xp": 220, "w": 2, "h": 1, "rot": true},
-	{"id": "floor_lamp", "name": "Торшер", "short": "Торшер", "room": "Зал", "cost": 350, "xp": 80, "w": 1, "h": 1},
-	{"id": "plant", "name": "Растение в кадке", "short": "Растение", "room": "Зал", "cost": 260, "xp": 65, "w": 1, "h": 1},
-	{"id": "painting", "name": "Картина", "short": "Картина", "room": "Зал", "cost": 500, "xp": 100, "w": 1, "h": 1, "wall": true},
-	# --- Кухня ---
-	{"id": "espresso_machine", "name": "Эспрессо-машина", "short": "Кофемашина", "room": "Кухня", "cost": 400, "xp": 90, "w": 1, "h": 1, "rot": true},
-	{"id": "display_case", "name": "Витрина с десертами", "short": "Витрина", "room": "Кухня", "cost": 650, "xp": 120, "w": 2, "h": 1, "rot": true},
-	{"id": "fridge", "name": "Холодильник", "short": "Холодильник", "room": "Кухня", "cost": 800, "xp": 140, "w": 1, "h": 1, "rot": true},
-	{"id": "prep_table", "name": "Стол для готовки", "short": "Стол", "room": "Кухня", "cost": 950, "xp": 150, "w": 2, "h": 1, "rot": true},
-	{"id": "oven", "name": "Печь", "short": "Печь", "room": "Кухня", "cost": 900, "xp": 145, "w": 1, "h": 1, "rot": true},
-	{"id": "shelf", "name": "Стеллаж", "short": "Стеллаж", "room": "Кухня", "cost": 550, "xp": 110, "w": 1, "h": 1, "rot": true},
-	# --- Терраса ---
-	{"id": "terrace_table", "name": "Столик на террасе", "short": "Столик", "room": "Терраса", "cost": 900, "xp": 150, "w": 1, "h": 1},
-	{"id": "umbrella", "name": "Полосатый зонт", "short": "Зонт", "room": "Терраса", "cost": 1200, "xp": 180, "w": 1, "h": 1},
-	{"id": "wicker_chair", "name": "Плетёное кресло", "short": "Кресло", "room": "Терраса", "cost": 1000, "xp": 155, "w": 1, "h": 1, "rot": true},
-	{"id": "planter", "name": "Кашпо с цветами", "short": "Кашпо", "room": "Терраса", "cost": 800, "xp": 140, "w": 1, "h": 1},
-	{"id": "garland", "name": "Гирлянда огней", "short": "Гирлянда", "room": "Терраса", "cost": 1500, "xp": 210, "w": 3, "h": 1, "wall": true},
-	# --- Сад ---
-	{"id": "flower_bed", "name": "Клумба с ромашками", "short": "Клумба", "room": "Сад", "cost": 1800, "xp": 240, "w": 2, "h": 1},
-	{"id": "bench", "name": "Садовая скамья", "short": "Скамья", "room": "Сад", "cost": 1700, "xp": 230, "w": 2, "h": 1, "rot": true},
-	{"id": "fountain", "name": "Фонтан с карпами", "short": "Фонтан", "room": "Сад", "cost": 2400, "xp": 300, "w": 2, "h": 2},
-	{"id": "tree", "name": "Дерево", "short": "Дерево", "room": "Сад", "cost": 2600, "xp": 320, "w": 1, "h": 1},
-	{"id": "bush", "name": "Куст", "short": "Куст", "room": "Сад", "cost": 2200, "xp": 280, "w": 1, "h": 1},
+	{"id": "sofa", "name": "Диван у окна", "short": "Диван", "cost": 120, "xp": 40, "w": 2, "h": 1},
+	{"id": "armchair", "name": "Кресло", "short": "Кресло", "cost": 180, "xp": 50, "w": 1, "h": 1},
+	{"id": "round_table", "name": "Круглый столик", "short": "Столик", "cost": 300, "xp": 70, "w": 1, "h": 1},
+	{"id": "chair", "name": "Стул", "short": "Стул", "cost": 200, "xp": 55, "w": 1, "h": 1},
+	{"id": "rug", "name": "Пушистый ковёр", "short": "Ковёр", "cost": 250, "xp": 60, "w": 3, "h": 2},
+	{"id": "bookshelf", "name": "Полка с книгами", "short": "Полка", "cost": 700, "xp": 130, "w": 1, "h": 1},
+	{"id": "counter", "name": "Стойка бара", "short": "Стойка", "cost": 1100, "xp": 160, "w": 3, "h": 1},
+	{"id": "fireplace", "name": "Камин", "short": "Камин", "cost": 1600, "xp": 220, "w": 2, "h": 1},
+	{"id": "floor_lamp", "name": "Торшер", "short": "Торшер", "cost": 350, "xp": 80, "w": 1, "h": 1},
+	{"id": "plant", "name": "Растение в кадке", "short": "Растение", "cost": 260, "xp": 65, "w": 1, "h": 1},
+	{"id": "espresso_machine", "name": "Эспрессо-машина", "short": "Кофемашина", "cost": 400, "xp": 90, "w": 1, "h": 1},
+	{"id": "display_case", "name": "Витрина с десертами", "short": "Витрина", "cost": 650, "xp": 120, "w": 2, "h": 1},
+	{"id": "fridge", "name": "Холодильник", "short": "Холодильник", "cost": 800, "xp": 140, "w": 1, "h": 1},
+	{"id": "prep_table", "name": "Стол для готовки", "short": "Стол", "cost": 950, "xp": 150, "w": 2, "h": 1},
+	{"id": "oven", "name": "Печь", "short": "Печь", "cost": 900, "xp": 145, "w": 1, "h": 1},
+	{"id": "shelf", "name": "Стеллаж", "short": "Стеллаж", "cost": 550, "xp": 110, "w": 1, "h": 1},
+	{"id": "terrace_table", "name": "Столик на террасе", "short": "Столик", "cost": 900, "xp": 150, "w": 1, "h": 1},
+	{"id": "umbrella", "name": "Полосатый зонт", "short": "Зонт", "cost": 1200, "xp": 180, "w": 1, "h": 1},
+	{"id": "wicker_chair", "name": "Плетёное кресло", "short": "Кресло", "cost": 1000, "xp": 155, "w": 1, "h": 1},
+	{"id": "planter", "name": "Кашпо с цветами", "short": "Кашпо", "cost": 800, "xp": 140, "w": 1, "h": 1},
+	{"id": "flower_bed", "name": "Клумба с ромашками", "short": "Клумба", "cost": 1800, "xp": 240, "w": 2, "h": 1},
+	{"id": "bench", "name": "Садовая скамья", "short": "Скамья", "cost": 1700, "xp": 230, "w": 2, "h": 1},
+	{"id": "fountain", "name": "Фонтан с карпами", "short": "Фонтан", "cost": 2400, "xp": 300, "w": 2, "h": 2},
+	{"id": "tree", "name": "Дерево", "short": "Дерево", "cost": 2600, "xp": 320, "w": 1, "h": 1},
+	{"id": "bush", "name": "Куст", "short": "Куст", "cost": 2200, "xp": 280, "w": 1, "h": 1},
 ]
 
-## Комнаты кофейни в одной изо-сцене (GDD §8.1): зал → кухня → терраса → сад.
-## `floor` — цвет пола комнаты в изо-виде (hex). Область комнаты на тайловой
-## сетке: `tx`,`ty` — левый верхний тайл, `w`,`h` — размер в тайлах.
-const ROOMS: Array = [
-	{"id": "hall", "name": "Зал", "floor": "E8D6BE", "tx": 0, "ty": 7, "w": 10, "h": 7},
-	{"id": "kitchen", "name": "Кухня", "floor": "EADFCB", "tx": 0, "ty": 0, "w": 7, "h": 6},
-	{"id": "terrace", "name": "Терраса", "floor": "DCE6D2", "tx": 7, "ty": 0, "w": 6, "h": 7},
-	{"id": "garden", "name": "Сад", "floor": "D2E4C8", "tx": 10, "ty": 7, "w": 8, "h": 7},
-]
+const WALL_REFUNDS := {"painting": 500, "garland": 1500}
+const ROOMS := [{"id": "cafe", "name": "Кофейня", "floor": "E8D6BE", "tx": 0, "ty": 0, "w": 12, "h": 10}]
+const ENTRANCE := Vector2i(6, 9)
+const AISLE := Rect2i(6, 4, 1, 6)
+const REGISTER_ZONE := Rect2i(4, 3, 5, 1)
+const COFFEE_ZONE := Rect2i(8, 0, 4, 3)
+const SEATING_ZONE := Rect2i(0, 5, 5, 5)
 
-## Старые фиксированные слоты расстановки (до свободной расстановки):
-## slot_id → левый верхний тайл. Нужны только для переноса старых сейвов
-## (`decor_placed`) в координаты — см. Meta._restore.
-const LEGACY_SLOT_TILES := {
-	"kitchen_1": Vector2i(1, 1), "kitchen_2": Vector2i(3, 1), "kitchen_3": Vector2i(5, 2),
-	"kitchen_4": Vector2i(1, 3), "kitchen_5": Vector2i(4, 3), "kitchen_6": Vector2i(5, 3),
-	"hall_w1": Vector2i(3, 7), "hall_1": Vector2i(1, 9), "hall_2": Vector2i(3, 9),
-	"hall_3": Vector2i(6, 9), "hall_8": Vector2i(5, 7), "hall_4": Vector2i(1, 11),
-	"hall_5": Vector2i(5, 11), "hall_6": Vector2i(7, 11), "hall_7": Vector2i(9, 10),
-	"hall_9": Vector2i(8, 10), "hall_10": Vector2i(2, 10), "hall_11": Vector2i(9, 12),
-	"terrace_w1": Vector2i(8, 1), "terrace_1": Vector2i(8, 2), "terrace_2": Vector2i(10, 2),
-	"terrace_3": Vector2i(8, 4), "terrace_4": Vector2i(10, 4),
-	"garden_1": Vector2i(12, 9), "garden_2": Vector2i(15, 9), "garden_3": Vector2i(13, 12),
-	"garden_4": Vector2i(11, 11), "garden_5": Vector2i(16, 11),
-}
-
+static func assigned_zone(id: String) -> Rect2i:
+	match id:
+		"counter": return REGISTER_ZONE
+		"espresso_machine": return COFFEE_ZONE
+		"sofa", "armchair", "chair", "wicker_chair", "bench": return SEATING_ZONE
+	return Rect2i()
 
 ## Индексы id → запись: кофейня ищет декор и слоты в циклах на каждое касание.
 ## Строятся при первом обращении (таблицы — константы, не меняются).
@@ -205,14 +197,6 @@ static func chest_cats() -> Array:
 	return out
 
 
-## Осталось ли что-то в котовом сундуке (иначе выдаём гемы).
-static func chest_has_new(unlocked: Array) -> bool:
-	for item in chest_cats():
-		if not unlocked.has(String(item.get("id", ""))):
-			return true
-	return false
-
-
 static func rarity_name(rarity: String) -> String:
 	return String(RARITY_NAMES.get(rarity, rarity))
 
@@ -228,10 +212,7 @@ static func rarity_stars(rarity: String) -> int:
 
 ## Запись кота по id. Пустой словарь — такого кота нет.
 static func cat_by_id(cat_id: String) -> Dictionary:
-	for item in CATS:
-		if String(item.get("id", "")) == cat_id:
-			return item
-	return {}
+	return cat(cat_id)
 
 ## Перк кота в слоте бариста. Пустая строка — перка нет.
 static func barista_perk(cat_id: String) -> String:
@@ -260,32 +241,8 @@ static func decor_short(item: Dictionary) -> String:
 	return String(item.get("name", ""))
 
 
-## Цвет пола комнаты (hex-строка) — для изо-вида.
-static func room_floor(room_name: String) -> String:
-	for item in ROOMS:
-		if String(item.get("name", "")) == room_name:
-			return String(item.get("floor", "E8D6BE"))
-	return "E8D6BE"
-
-
-## Комната по названию. Пустой словарь, если такой нет.
-static func room(room_name: String) -> Dictionary:
-	for item in ROOMS:
-		if String(item.get("name", "")) == room_name:
-			return item
-	return {}
-
-
-## Размер предмета с учётом поворота: нечётный поворот меняет местами w/h.
-static func rotated_size(item: Dictionary, rot: int) -> Vector2i:
-	var w := int(item.get("w", 1))
-	var h := int(item.get("h", 1))
-	if ((int(rot) % 4) + 4) % 4 % 2 == 1:
-		var t := w
-		w = h
-		h = t
-	return Vector2i(maxi(w, 1), maxi(h, 1))
-
+static func footprint(item: Dictionary) -> Vector2i:
+	return Vector2i(int(item.get("w", 1)), int(item.get("h", 1)))
 
 ## Комната, которой принадлежит тайл. Пустой словарь — тайл вне плана.
 static func room_at(tile: Vector2i) -> Dictionary:
@@ -311,52 +268,6 @@ static func area_room(tile: Vector2i, size: Vector2i) -> Dictionary:
 	return found
 
 
-## Существующие сейвы хранят тайл: выбираем ближайшую наружную заднюю стену,
-## не меняя формат сохранения и не занимая место напольной мебели.
-static func wall_mount(tile: Vector2i, size: Vector2i) -> Dictionary:
-	var room := area_room(tile, size)
-	if room.is_empty():
-		return {}
-	var best := {}
-	var distance := INF
-	var center := Vector2(tile) + Vector2(size) * 0.5
-	var span := maxi(size.x, size.y)
-	for axis in 2:
-		var start := int(room["tx"] if axis == 0 else room["ty"])
-		var length := int(room["w"] if axis == 0 else room["h"])
-		for offset in range(length - span + 1):
-			var anchor := Vector2i(start + offset, int(room["ty"])) if axis == 0 \
-				else Vector2i(int(room["tx"]), start + offset)
-			var outside := Vector2i(0, -1) if axis == 0 else Vector2i(-1, 0)
-			var along := Vector2i(1, 0) if axis == 0 else Vector2i(0, 1)
-			var exterior := true
-			for i in span:
-				if not room_at(anchor + along * i + outside).is_empty():
-					exterior = false
-			if not exterior:
-				continue
-			var point := Vector2(anchor) + Vector2(along) * float(span) * 0.5
-			var d := center.distance_squared_to(point)
-			if d < distance:
-				distance = d
-				best = {"tile": anchor, "axis": axis, "span": span, "point": point}
-	return best
-
-## Можно ли поворачивать предмет (4 ракурса).
-static func is_rotatable(item: Dictionary) -> bool:
-	return bool(item.get("rot", false))
-
-
-## Путь к спрайту предмета для ракурса 0..3 (0=N, 1=E, 2=S, 3=W).
-## Соглашение: assets/decor/<id>/<id>_<N|E|S|W>.png.
-## Порядок ракурсов = поворот по часовой: 0=фасад к зрителю (S),
-## дальше W, N, E. Так rot по умолчанию ставит предмет лицом к игроку.
-const SPRITE_DIRS: PackedStringArray = ["S", "W", "N", "E"]
-static func decor_sprite(decor_id: String, rot: int) -> String:
-	var dir: String = SPRITE_DIRS[((int(rot) % 4) + 4) % 4]
-	# Арт лежит плоско: assets/decor/<id>_<S|W|N|E>.png (старый вариант с
-	# подпапкой на предмет тоже понимаем).
-	var flat := "res://assets/decor/%s_%s.png" % [decor_id, dir]
-	if ResourceLoader.exists(flat):
-		return flat
-	return "res://assets/decor/%s/%s_%s.png" % [decor_id, decor_id, dir]
+static func decor_sprite(decor_id: String) -> String:
+	var flat := "res://assets/decor/%s_S.png" % decor_id
+	return flat if ResourceLoader.exists(flat) else "res://assets/decor/%s/%s_S.png" % [decor_id, decor_id]

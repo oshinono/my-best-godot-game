@@ -61,12 +61,14 @@ jobs:
             echo "::warning::strict_free_signing=false — проверку entitlements пропускаю"
           fi
 
+      - name: Import & selftest
+        run: |
+          bash tools/ci_selftest.sh "$GODOT"
+
       - name: Export Xcode project
         run: |
           mkdir -p build/ios
-          "$GODOT" --headless --import
-          # Имя .xcodeproj Godot берёт из пути экспорта (${PROJECT_NAME}), а имя на
-          # иконке — из config/name; путь к проекту всё равно ищем, а не хардкодим.
+          # Имя .xcodeproj зависит от пути экспорта.
           "$GODOT" --headless --export-release "iOS" "build/ios/${PROJECT_NAME}.ipa"
           XCPROJ=$(find build/ios -maxdepth 3 -name "*.xcodeproj" | head -n1)
           if [ -z "$XCPROJ" ]; then
@@ -93,10 +95,13 @@ jobs:
           mkdir -p Payload
           cp -R build/app.xcarchive/Products/Applications/*.app Payload/
           APP=$(ls -d Payload/*.app | head -n1)
+          plutil -replace CFBundleDisplayName -string "Cat’s Cafe" "$APP/Info.plist"
           echo "Бандл: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")"
           echo "Версия: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist") ($(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist"))"
           zip -qr ${PROJECT_NAME}.ipa Payload
           unzip -tq "${PROJECT_NAME}.ipa"
+          unzip -p "${PROJECT_NAME}.ipa" "$APP/Info.plist" > "$RUNNER_TEMP/ipa-Info.plist"
+          test "$(plutil -extract CFBundleDisplayName raw "$RUNNER_TEMP/ipa-Info.plist")" = "Cat’s Cafe"
 
       - name: Publish IPA to GitHub Releases
         env:

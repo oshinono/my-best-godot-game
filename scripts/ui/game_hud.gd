@@ -8,6 +8,9 @@ signal energy_plus_pressed
 signal currency_pressed(kind: String)
 signal settings_pressed
 signal menu_pressed
+signal daily_pressed
+signal pass_pressed
+signal cases_pressed
 signal play_pressed
 ## Прямоугольник области поля изменился (раскладка, safe area, поворот).
 signal board_area_changed(rect: Rect2)
@@ -17,7 +20,7 @@ const SCREEN_MARGIN := 16.0
 const ORDER_CARD := preload("res://scenes/ui/order_card.tscn")
 
 var _xp_tween: Tween
-var _orders_grid: GridContainer
+var _orders_grid: HBoxContainer
 
 
 func _ready() -> void:
@@ -27,9 +30,13 @@ func _ready() -> void:
 	%GemBar.plus_pressed.connect(func() -> void: currency_pressed.emit("gems"))
 	%CoinBar.plus_pressed.connect(func() -> void: currency_pressed.emit("coins"))
 	(%Settings as BaseButton).pressed.connect(func() -> void: settings_pressed.emit())
+	(%Cases as BaseButton).pressed.connect(cases_pressed.emit)
 	(%Menu as BaseButton).pressed.connect(func() -> void: menu_pressed.emit())
+	(%BaristaTap as BaseButton).pressed.connect(func() -> void: menu_pressed.emit())
+	(%Daily as BaseButton).pressed.connect(func() -> void: daily_pressed.emit())
+	(%Pass as BaseButton).pressed.connect(func() -> void: pass_pressed.emit())
 	(%Play as BaseButton).pressed.connect(func() -> void: play_pressed.emit())
-	for button: BaseButton in [%LevelButton, %Settings, %Menu, %Play]:
+	for button: BaseButton in [%LevelButton, %Cases, %Settings, %Menu, %Daily, %Pass, %Play]:
 		_bind_press(button)
 	_apply_safe_area()
 	# Вставки safe area меняются при повороте/смене окна — держим их актуальными.
@@ -56,7 +63,8 @@ func set_xp(ratio: float) -> void:
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
-func set_energy(v: int) -> void:
+func set_energy(v: int, max_v: int = 100) -> void:
+	%EnergyBar.denominator = max_v
 	%EnergyBar.value = v
 
 
@@ -126,14 +134,17 @@ func punch_order(index: int) -> void:
 
 
 ## Экранный прямоугольник области поля (в координатах viewport).
+## Доска центрируется по горизонтали и лежит строго на деревянной столешнице
+## ниже сцены кофейни (y >= 37.5%), не перекрывая котов и заказы.
 func board_rect() -> Rect2:
+	var vp := get_viewport_rect()
 	var ins := SAFE.insets()
-	var side := maxf(ins.x, ins.z) + 4.0
+	var side := maxf(ins.x, ins.z) + 10.0
 	var gap := $Safe/Layout.get_theme_constant("separation") as int
-	var top: float = $Safe/Layout/Top.get_combined_minimum_size().y + $Safe/Layout/OrderStrip.custom_minimum_size.y
-	var bottom: float = $Safe/Layout/Bottom.get_combined_minimum_size().y
-	var reserve := maxf(ins.y + top, ins.w + bottom) + SCREEN_MARGIN + gap
-	return get_viewport_rect().grow_individual(-side, -reserve, -side, -reserve)
+	var top_ui: float = ins.y + SCREEN_MARGIN + $Safe/Layout/Top.get_combined_minimum_size().y + $Safe/Layout/OrderStrip.custom_minimum_size.y + gap
+	var top_y := maxf(top_ui, vp.size.y * 0.375)
+	var bottom_y: float = vp.size.y - (ins.w + SCREEN_MARGIN + ($Safe/Layout/Bottom as Control).get_combined_minimum_size().y + gap + 12.0)
+	return Rect2(side, top_y, maxf(1.0, vp.size.x - side * 2.0), maxf(1.0, bottom_y - top_y))
 
 
 ## Карточки заказов (scenes/ui/order_card.tscn): пересобираются только при
@@ -141,7 +152,6 @@ func board_rect() -> Rect2:
 ## Возвращает список карточек в порядке слотов.
 func ensure_order_cards(count: int, on_order: Callable, on_reroll: Callable) -> Array:
 	var box := _orders_grid
-	box.columns = maxi(1, count)
 	if box.get_child_count() != count:
 		for child in box.get_children():
 			box.remove_child(child)

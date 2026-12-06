@@ -17,7 +17,6 @@ signal items_merged(from_cell: int, to_cell: int, chain: StringName, level: int)
 signal board_filled
 signal invalid_drop(from_cell: int, to_cell: int)
 signal item_sold(cell: int, data: ItemData)
-signal booster_target_picked(cell: int)
 ## Короткий тап по предмету (палец почти не двинулся) — HUD открывает меню действий.
 signal item_tapped(cell: int)
 ## Короткий тап по генератору — выдать предмет его цепочки.
@@ -32,7 +31,7 @@ const ITEM_SCENE_PATH := "res://scenes/item.tscn"
 
 @export var columns: int = 7
 @export var rows: int = 8
-@export_range(0.0, 8.0) var tile_gap: float = 3.0
+@export_range(0.0, 8.0) var tile_gap: float = 2.0
 
 var cell_size: float = 96.0
 var origin: Vector2 = Vector2.ZERO
@@ -41,6 +40,7 @@ var cells: Array = []  # Item | null, длина columns * rows
 var _item_scene: PackedScene
 var _drag_item: Item = null
 var _drag_from: int = -1
+var _dragging: bool = false
 
 ## Максимальное смещение пальца в пикселях, при котором жест считается тапом,
 ## а не перетаскиванием: иначе меню открывалось бы при каждом drag.
@@ -49,16 +49,14 @@ const TAP_SLOP := 14.0
 ## Экранная позиция нажатия — по ней в _end_drag отличаем тап от перетаскивания.
 var _press_global: Vector2 = Vector2.ZERO
 
-## Режим «выбери предмет» (бустер «хаммер»): следующий тап не тащит, а сообщает клетку.
-var take_target: bool = false
-
 ## Экранный прямоугольник, в который вписывается поле: область %BoardArea
 ## сцены HUD (scenes/ui/game_hud.tscn). Задаёт game.gd через set_area().
 ## Пустой — поле занимает средние 60% экрана (до первой раскладки HUD).
 var area := Rect2()
 
-const TOP_GAP := 6.0
-const BOTTOM_GAP := 10.0
+const TOP_GAP := 2.0
+const BOTTOM_GAP := 4.0
+const COBWEB_TEX := preload("res://assets/ui/board/cobweb.png")
 var _start_cells: int
 var _cells_per_level: int
 var _locked_tile := StyleBoxFlat.new()
@@ -68,6 +66,8 @@ var _targets: Array[StyleBoxFlat] = []
 
 ## Клетка под перетаскиваемым предметом (подсветка), -1 — нет.
 var _drag_cell: int = -1
+var _reject_cell: int = -1
+var _reject_until_ms: int = 0
 ## Кайма рамки в пикселях (X — бока, Y — верх/низ): сетка сжимается, чтобы
 ## рамка влезла (см. _recompute_layout).
 var _frame_border: float = 0.0
@@ -95,8 +95,8 @@ func _recompute_layout() -> void:
 	var box := area
 	if box.size.x <= 0.0 or box.size.y <= 0.0:
 		box = Rect2(0.0, viewport.y * 0.2, viewport.x, viewport.y * 0.6)
-	# Рамка лежит вокруг сетки: её кайма отнимается у клеток, иначе поле вылезет.
-	_frame_border = clampf(minf(box.size.x, box.size.y) * 0.016, 4.0, 12.0)
+	# Толстая тёплая деревянная рама вокруг сетки (как на design/references/main_hud.jpg).
+	_frame_border = clampf(minf(box.size.x, box.size.y) * 0.018, 8.0, 12.0)
 	var inset := _frame_border
 	var avail_h := box.size.y - TOP_GAP - BOTTOM_GAP - inset * 2.0
 	var by_width := (box.size.x - inset * 2.0) / float(columns)
@@ -338,6 +338,7 @@ func clear() -> void:
 	queue_redraw()
 	_drag_item = null
 	_drag_from = -1
+	_dragging = false
 	_drag_cell = -1
 	for i in cells.size():
 		var item := item_at(i)
@@ -360,37 +361,6 @@ func sell_at(cell: int) -> bool:
 	var data := item.data
 	_remove_at(cell)
 	item_sold.emit(cell, data)
-	return true
-
-
-## Перемешать предметы поля (бустер «шафл»). Занятые клетки остаются теми же.
-func shuffle() -> bool:
-	var occupied: Array = []
-	for i in cells.size():
-		if cells[i] != null:
-			occupied.append(i)
-	if occupied.size() < 2:
-		return false
-
-	var items: Array = []
-	for i in occupied:
-		items.append(cells[i])
-	for i in range(items.size() - 1, 0, -1):
-		var j := randi() % (i + 1)
-		var tmp = items[i]
-		items[i] = items[j]
-		items[j] = tmp
-
-	# Имена «Item_<клетка>» меняются местами: сперва временные, иначе
-	# переименование столкнётся с ещё не переехавшим соседом.
-	for k in items.size():
-		(items[k] as Item).name = "Shuffling_%d" % k
-	for k in occupied.size():
-		var cell: int = occupied[k]
-		var item: Item = items[k]
-		cells[cell] = item
-		item.name = _item_name(cell)
-		item.set_cell_index(cell, cell_center(cell))
 	return true
 
 
@@ -428,74 +398,76 @@ func load_from(data: Array) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		var pos := _event_local(event.position)
 		if event.pressed:
-			_begin_drag(_local_mouse())
+			_begin_drag(pos, event.position)
 		else:
-			_end_drag(_local_mouse())
+			_end_drag(pos, event.position)
 	elif event is InputEventMouseMotion and _drag_item != null:
-		_move_drag(_local_mouse())
+		_move_drag(_event_local(event.position), event.position)
 
 
-func _local_mouse() -> Vector2:
-	return to_local(get_global_mouse_position())
+func _event_local(screen_pos: Vector2) -> Vector2:
+	return to_local(get_canvas_transform().affine_inverse() * screen_pos)
 
 
-## Снять режим выбора цели бустера (например, при открытии попапа).
-func cancel_take_target() -> void:
-	take_target = false
-
-
-func _begin_drag(local_pos: Vector2) -> void:
-	# Прицел бустера главнее: тап по генератору/клетке должен сначала
-	# завершить выбор цели, иначе хаммер остаётся взведённым.
-	if take_target:
-		take_target = false
-		var target_cell := position_to_cell(local_pos)
-		booster_target_picked.emit(target_cell if has_item(target_cell) else -1)
-		return
+func _begin_drag(local_pos: Vector2, screen_pos: Vector2) -> void:
 	var cell := position_to_cell(local_pos)
 	var item := item_at(cell)
 	if item == null:
 		return
+	# Не хватаем предмет сразу: перетаскивание начинается только после TAP_SLOP,
+	# чтобы тап по генератору или предмету не дёргал их на месте.
 	_drag_item = item
 	_drag_from = cell
-	_press_global = get_global_mouse_position()
-	if item.is_bubble():
-		# Пузырь не берётся в руку: ждём отпускания, чтобы отличить тап.
+	_dragging = false
+	_press_global = screen_pos
+
+
+func _move_drag(local_pos: Vector2, screen_pos: Vector2) -> void:
+	if _drag_item == null or _drag_item.is_bubble():
 		return
-	_drag_cell = cell
-	item.position = local_pos
-	item.set_dragging(true)
-	_set_match_hints(cell)
-	# LIGHT-тик в момент захвата: подтверждает, что предмет «взят».
-	Haptics.selection()
+	if not _dragging:
+		if screen_pos.distance_to(_press_global) <= TAP_SLOP:
+			return
+		_dragging = true
+		_drag_cell = _drag_from
+		_drag_item.set_dragging(true)
+		_set_match_hints(_drag_from)
+		Haptics.selection()
+		queue_redraw()
+	_drag_item.position = local_pos
+	# Подсветка клетки под пальцем: перерисовываем только при смене клетки.
+	var cell := position_to_cell(local_pos)
+	if cell != _drag_cell:
+		_drag_cell = cell
+		queue_redraw()
 
 
-func _move_drag(local_pos: Vector2) -> void:
-	if _drag_item != null and _drag_item.is_bubble():
-		return
-	if _drag_item != null:
-		_drag_item.position = local_pos
-		# Подсветка клетки под пальцем: перерисовываем только при смене клетки.
-		var cell := position_to_cell(local_pos)
-		if cell != _drag_cell:
-			_drag_cell = cell
-			queue_redraw()
-
-
-func _end_drag(local_pos: Vector2) -> void:
+func _end_drag(local_pos: Vector2, screen_pos: Vector2) -> void:
 	if _drag_item == null:
 		return
 
 	var item := _drag_item
 	var from_cell := _drag_from
+	var was_dragging := _dragging
 	_drag_item = null
 	_drag_from = -1
-	item.set_dragging(false)
-	_set_match_hints(-1)
+	_dragging = false
+	if was_dragging:
+		item.set_dragging(false)
+		_set_match_hints(-1)
 	if _drag_cell != -1:
 		_drag_cell = -1
 		queue_redraw()
+
+	if not was_dragging:
+		if screen_pos.distance_to(_press_global) <= TAP_SLOP:
+			if item.is_generator():
+				generator_tapped.emit(from_cell)
+			else:
+				item_tapped.emit(from_cell)
+		return
 
 	var to_cell := position_to_cell(local_pos)
 
@@ -505,22 +477,8 @@ func _end_drag(local_pos: Vector2) -> void:
 		item.position = cell_center(from_cell)
 		invalid_drop.emit(from_cell, -1)
 		return
-	var is_tap := get_global_mouse_position().distance_to(_press_global) <= TAP_SLOP
-	# Пузырь не двигается и не сливается: его можно только забрать тапом.
-	if item.is_bubble():
-		item.position = cell_center(from_cell)
-		if is_tap:
-			item_tapped.emit(from_cell)
-		return
 	if to_cell == from_cell:
 		item.position = cell_center(from_cell)
-		# Палец почти не сместился — это тап: генератор выдаёт предмет,
-		# обычный предмет открывает меню действий.
-		if is_tap:
-			if item.is_generator():
-				generator_tapped.emit(from_cell)
-			else:
-				item_tapped.emit(from_cell)
 		return
 	if can_merge(from_cell, to_cell):
 		merge(from_cell, to_cell)
@@ -529,6 +487,8 @@ func _end_drag(local_pos: Vector2) -> void:
 		return
 
 	item.position = cell_center(from_cell)
+	if to_cell >= 0 and to_cell < cell_count():
+		_flash_reject(to_cell)
 	invalid_drop.emit(from_cell, to_cell)
 
 
@@ -571,6 +531,7 @@ func _remove_at(cell: int) -> void:
 	if item == _drag_item:
 		_drag_item = null
 		_drag_from = -1
+		_dragging = false
 		_set_match_hints(-1)
 		if _drag_cell != -1:
 			_drag_cell = -1
@@ -599,28 +560,33 @@ func _cfg_int(key: String, fallback: int) -> int:
 
 
 func _setup_board_styles() -> void:
-	_locked_tile.bg_color = Color("927763")
-	_locked_tile.set_corner_radius_all(8)
-	_tray.bg_color = Color("ad8064")
-	_tray.border_color = Color("8e6651")
-	_tray.set_border_width_all(2)
-	_tray.set_corner_radius_all(18)
-	_tray.shadow_color = Color("50372844")
-	_tray.shadow_size = 4
-	_tray.shadow_offset = Vector2(0, 3)
-	for shade: Color in [Color("f5e3ca"), Color("ecd4b6")]:
+	# Палитра доски 1-в-1 с design/references/main_hud.jpg (тёплое дерево + мягкие закрытые клетки).
+	_locked_tile.bg_color = Color("9a8d81")
+	_locked_tile.border_color = Color("6e6359")
+	_locked_tile.set_border_width_all(2)
+	_locked_tile.set_corner_radius_all(10)
+	_tray.bg_color = Color("c8986a")
+	_tray.border_color = Color("5a341c")
+	_tray.set_border_width_all(4)
+	_tray.set_corner_radius_all(20)
+	_tray.shadow_color = Color("3d211066")
+	_tray.shadow_size = 6
+	_tray.shadow_offset = Vector2(0, 4)
+	for shade: Color in [Color("c7976b"), Color("bc8b5f")]:
 		var tile := StyleBoxFlat.new()
 		tile.bg_color = shade
-		tile.set_corner_radius_all(8)
-		tile.border_width_bottom = 2
-		tile.border_color = shade.darkened(0.12)
+		tile.set_corner_radius_all(10)
+		tile.border_color = Color("6b4226")
+		tile.set_border_width_all(2)
+		tile.border_width_bottom = 3
 		_tiles.append(tile)
-	for tint: Color in [Color("b45a4f"), Color("64845b"), Color("b97619")]:
+	# Invalid pair / move / merge / locked cell.
+	for tint: Color in [Color("cf5d52"), Color("65c452"), Color("ffe794"), Color("765099")]:
 		var target := StyleBoxFlat.new()
 		target.draw_center = false
 		target.border_color = tint
 		target.set_border_width_all(4)
-		target.set_corner_radius_all(8)
+		target.set_corner_radius_all(10)
 		_targets.append(target)
 
 func _draw() -> void:
@@ -635,9 +601,11 @@ func _draw() -> void:
 			# Старые предметы остаются доступны, пока игрок не освободит клетку.
 			if not has_item(cell) and Progress.level < _unlock_level(cell):
 				draw_style_box(_locked_tile, rect)
-				var font_size := maxi(1, roundi(cell_size * 0.23))
-				var pos := Vector2(rect.position.x, rect.get_center().y + font_size * 0.34)
-				draw_string(ThemeDB.fallback_font, pos, tr("Уровень кофейни %d") % _unlock_level(cell), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, maxi(1, roundi(font_size * 0.6)), Color.WHITE)
+				draw_texture_rect(COBWEB_TEX, rect.grow(-5.0), false, Color(1.0, 1.0, 1.0, 0.22))
+				var fs := maxi(1, int(cell_size * 0.19))
+				draw_string(ThemeDB.fallback_font, Vector2(rect.position.x, rect.get_center().y + fs * 0.35),
+					TranslationServer.translate("Ур. %d") % _unlock_level(cell),
+					HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, fs, Color(1.0, 0.96, 0.9, 0.65))
 			else:
 				draw_style_box(_tiles[(row + col) % 2], rect)
 	if _drag_cell >= 0 and _drag_cell < cell_count():
@@ -646,7 +614,25 @@ func _draw() -> void:
 			state = 1
 		elif can_merge(_drag_from, _drag_cell):
 			state = 2
+		elif _locked_empty(_drag_cell):
+			state = 3
 		draw_style_box(_targets[state], _cell_rect(_drag_cell % columns, floori(float(_drag_cell) / columns)))
+	if _reject_cell >= 0 and _reject_cell < cell_count() and Time.get_ticks_msec() < _reject_until_ms:
+		var rect := _cell_rect(_reject_cell % columns, floori(float(_reject_cell) / columns))
+		draw_style_box(_targets[3 if _locked_empty(_reject_cell) else 0], rect)
+
+func _locked_empty(cell: int) -> bool:
+	return not has_item(cell) and Progress.level < _unlock_level(cell)
+
+func _flash_reject(cell: int) -> void:
+	_reject_cell = cell
+	_reject_until_ms = Time.get_ticks_msec() + 450
+	queue_redraw()
+	get_tree().create_timer(0.46).timeout.connect(func() -> void:
+		if is_instance_valid(self) and Time.get_ticks_msec() >= _reject_until_ms:
+			_reject_cell = -1
+			queue_redraw())
+
 
 func _cell_rect(col: int, row: int) -> Rect2:
 	var rect := Rect2(origin + Vector2(col, row) * cell_size, Vector2.ONE * cell_size)

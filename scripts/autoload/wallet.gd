@@ -25,6 +25,10 @@ func _restore() -> void:
 	gems_changed.emit(gems())
 
 
+func sync_grant() -> void:
+	coins_changed.emit(coins())
+	gems_changed.emit(gems())
+
 # --- Монеты --------------------------------------------------------------------
 
 func coins() -> int:
@@ -76,6 +80,8 @@ func spend_gems(cost: int) -> bool:
 ## dev-грант: стартовые гемы (Config.start_gems) выдаём только если ключа ещё
 ## нет в сохранении — новый игрок или сброс прогресса.
 func _ensure_start_gems() -> void:
+	if not Config.is_dev_mode():
+		return
 	if SaveManager.get_value("gems") != null:
 		return
 	var value = Config.get_value("start_gems")

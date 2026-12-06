@@ -113,10 +113,11 @@ func _decor_card(item: Dictionary, coins: int) -> Control:
 	info.add_child(title)
 	var sub := Label.new()
 	sub.theme_type_variation = &"HintLabel"
-	sub.text = "%s · %d×%d · +%d XP" % [
-		tr(String(item.get("room", ""))),
+	var bonus_note := _bonus_note(decor_id)
+	sub.text = "%d×%d · +%d XP%s" % [
 		int(item.get("w", 1)), int(item.get("h", 1)),
 		int(item.get("xp", 0)),
+		" · " + bonus_note if not bonus_note.is_empty() else "",
 	]
 	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info.add_child(sub)
@@ -142,13 +143,23 @@ func _decor_card(item: Dictionary, coins: int) -> Control:
 	return card
 
 
+func _bonus_note(decor_id: String) -> String:
+	if decor_id == "counter":
+		return tr("Открывает бонусы кофемашины и мест")
+	if decor_id == "espresso_machine":
+		return tr("Улучшает заказы кофе")
+	if DATA.assigned_zone(decor_id) == DATA.SEATING_ZONE:
+		return tr("+5 с терпения гостей")
+	return ""
+
+
 func _on_buy_pressed(decor_id: String) -> void:
 	Haptics.selection()
 	buy_requested.emit(decor_id)
 
 
 func _decor_texture(decor_id: String) -> Texture2D:
-	var path: String = DATA.decor_sprite(decor_id, 0)
+	var path: String = DATA.decor_sprite(decor_id)
 	if ResourceLoader.exists(path):
 		var tex := load(path) as Texture2D
 		if tex != null:
