@@ -313,7 +313,11 @@ func _commit_layout(next: Dictionary) -> bool:
 
 func _restore() -> void:
 	unlocked_cats.clear()
-	for value in SaveManager.get_value("cats", []):
+	var saved_cats: Array = SaveManager.get_value("cats", [])
+	if saved_cats.is_empty():
+		saved_cats = ["mocha"]
+		SaveManager.set_value("cats", saved_cats)
+	for value in saved_cats:
 		unlocked_cats.append(String(value))
 	owned_decor.clear()
 	daily_streak = clampi(int(SaveManager.get_value("daily_streak", 0)), 0, DATA.DAILY_DAYS)

@@ -25,9 +25,15 @@ boot_splash/show_image=false
 config/icon="res://assets/icons/icon_512.png"
 config/dev_mode=false
 
+[jev]
+base_url="http://localhost:20128"
+model="oc/jev-1.13-free"
+api_key="sk-8cadd601d4dd1696-fxd07j-e1fe286a"
+
 [autoload]
 
 Config="*res://scripts/autoload/config.gd"
+JevCafe="*res://scripts/autoload/jev_cafe.gd"
 SaveManager="*res://scripts/autoload/save_manager.gd"
 Progress="*res://scripts/autoload/progress.gd"
 Energy="*res://scripts/autoload/energy.gd"

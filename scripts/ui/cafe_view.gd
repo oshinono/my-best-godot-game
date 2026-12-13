@@ -168,6 +168,14 @@ var _selected_decor := ""
 var _rebuild_queued := false
 ## Узлы поставленных предметов: decor_id → {node}.
 var _item_nodes := {}
+var _cat_walkers: Array[Dictionary] = []
+var _cat_walk_timer := 0.0
+var _cat_bubble: PanelContainer
+var _cat_bubble_label: Label
+var _cat_bubble_owner := ""
+var _cat_bubble_time := 0.0
+const CAT_ART := preload("res://scripts/data/art.gd")
+const CAFE_DATA := preload("res://scripts/data/meta.gd")
 
 
 func _ready() -> void:
@@ -204,6 +212,7 @@ func open() -> void:
 	_pick_decor = ""
 	_on_coins_changed(Wallet.coins())
 	_rebuild_items()
+	_rebuild_cats()
 	_rebuild_bar()
 	_refresh_marks()
 	visible = true
@@ -697,6 +706,108 @@ func _bar_rect() -> Rect2:
 
 
 # --- Предметы -------------------------------------------------------------
+
+func _rebuild_cats() -> void:
+	for walker in _cat_walkers:
+		if is_instance_valid(walker.node):
+			walker.node.queue_free()
+	_cat_walkers.clear()
+	for i in range(mini(3, Meta.unlocked_cats.size())):
+		var cat_id := String(Meta.unlocked_cats[i])
+		var texture := CAT_ART.cat_texture(cat_id)
+		if texture == null:
+			continue
+		var sprite := Sprite2D.new()
+		sprite.name = "CafeCat_" + cat_id
+		sprite.texture = texture
+		sprite.scale = Vector2(0.35, 0.35)
+		_item_layer.add_child(sprite)
+		var start := Vector2(2.0 + i * 2.0, 7.0)
+		sprite.position = ISO.tile_to_screen(start.x, start.y)
+		var cat_data := CAFE_DATA.cat(cat_id)
+		_cat_walkers.append({"node": sprite, "tile": start, "from": start, "to": start, "elapsed": 0.0, "duration": 1.8, "wait": randf_range(1.0, 4.0), "id": cat_id, "personality": String(cat_data.get("role", "Любопытный кот")), "history": [], "action": "wander", "rest": 0.0})
+	if not JevCafe.decision_ready.is_connected(_on_cat_decision):
+		JevCafe.decision_ready.connect(_on_cat_decision)
+	if _cat_bubble == null:
+		_cat_bubble = PanelContainer.new()
+		_cat_bubble.name = "CatThought"
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color("fff7e9")
+		style.border_color = Color("bc8e65")
+		style.set_border_width_all(2)
+		style.set_corner_radius_all(12)
+		style.content_margin_left = 10.0
+		style.content_margin_right = 10.0
+		style.content_margin_top = 6.0
+		style.content_margin_bottom = 6.0
+		_cat_bubble.add_theme_stylebox_override("panel", style)
+		_cat_bubble_label = Label.new()
+		_cat_bubble_label.add_theme_font_size_override("font_size", 18)
+		_cat_bubble_label.add_theme_color_override("font_color", Color("49352b"))
+		_cat_bubble_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_cat_bubble_label.custom_minimum_size.x = 150
+		_cat_bubble.add_child(_cat_bubble_label)
+		_cat_bubble.z_index = 2000
+		_cat_bubble.visible = false
+		add_child(_cat_bubble)
+
+
+func _cat_scene_objects() -> Array:
+	var objects: Array = []
+	for decor_id in Meta.placed:
+		var area := Meta.decor_area(String(decor_id))
+		var decor := CAFE_DATA.decor(String(decor_id))
+		objects.append({"id": String(decor_id), "name": String(decor.get("name", decor_id)), "kind": String(decor_id), "x": area.position.x, "y": area.position.y, "w": area.size.x, "h": area.size.y, "center_x": area.position.x + area.size.x / 2.0, "center_y": area.position.y + area.size.y / 2.0})
+	return objects
+
+
+func _cat_places() -> Array:
+	var places: Array = []
+	for y in range(10):
+		for x in range(12):
+			var tile := Vector2i(x, y)
+			if CAFE_DATA.room_at(tile).is_empty() or not Meta.decor_at(tile).is_empty():
+				continue
+			places.append({"tile": {"x": x, "y": y}})
+	return places
+
+
+func _on_cat_decision(cat_id: String, action: String, target: Vector2i, object_id: String, reason: String, text: String) -> void:
+	for walker in _cat_walkers:
+		if walker.id == cat_id:
+			walker.from = walker.tile
+			walker.to = Vector2(target)
+			if not object_id.is_empty() and Meta.is_placed(object_id):
+				var area := Meta.decor_area(object_id)
+				var nearest := Vector2i(clampi(target.x, area.position.x - 1, area.end.x), clampi(target.y, area.position.y - 1, area.end.y))
+				if not area.has_point(nearest) and _cat_places().any(func(place: Dictionary) -> bool: return Vector2i(place.tile.x, place.tile.y) == nearest):
+					walker.to = Vector2(nearest)
+			walker.elapsed = 0.0
+			walker.duration = 1.8
+			walker.wait = 0.0
+			walker.action = action
+			walker.rest = -1.0 if action in ["sit", "nap", "inspect", "greet"] else 0.0
+			walker.wait = 10.0 if action == "wander" else 0.0
+			walker.reason = reason
+			walker.history.append({"action": action, "target": {"x": target.x, "y": target.y}, "object_id": object_id, "reason": reason, "line": text})
+			if walker.history.size() > 5:
+				walker.history.pop_front()
+			print("[JevCafe] applied cat=%s action=%s object=%s target=%s reason=%s" % [cat_id, action, object_id, walker.to, reason])
+			break
+	_on_cat_reply(cat_id, text)
+
+
+func _on_cat_reply(cat_id: String, text: String) -> void:
+	for walker in _cat_walkers:
+		if walker.id == cat_id and is_instance_valid(walker.node):
+			var reason := String(walker.get("reason", ""))
+			_cat_bubble_label.text = (reason + "\n" + text) if not reason.is_empty() else text
+			_cat_bubble_owner = cat_id
+			_cat_bubble_time = 4.0
+			_cat_bubble.visible = true
+			print("[JevCafe] bubble cat=%s line=%s" % [cat_id, text])
+			return
+
 
 ## Узлы предметов не пересобираются целиком: держим их по decor_id и трогаем
 ## только изменившиеся (переезд — та же нода на новом месте, поворот — та же
@@ -1346,6 +1457,50 @@ func _drop() -> void:
 ## Палец с предметом у края видимой области — план сам едет навстречу:
 ## можно дотащить мебель в дальнюю комнату без отдельной панорамы.
 func _process(delta: float) -> void:
+	_cat_walk_timer += delta
+	if visible and _cat_bubble_time > 0.0:
+		_cat_bubble_time = maxf(0.0, _cat_bubble_time - delta)
+		for walker in _cat_walkers:
+			if walker.id == _cat_bubble_owner and is_instance_valid(walker.node):
+				var head_offset: float = walker.node.texture.get_height() * walker.node.scale.y * _zoom * 0.5
+				_cat_bubble.position = _pan + walker.node.position * _zoom + Vector2(-_cat_bubble.size.x * 0.5, -head_offset - _cat_bubble.size.y - 8.0)
+				break
+		if _cat_bubble_time <= 0.0:
+			_cat_bubble.visible = false
+	if visible and _cat_walk_timer >= 5.0:
+		_cat_walk_timer = 0.0
+		for walker in _cat_walkers:
+			if walker.elapsed >= walker.duration and walker.wait <= 0.0 and float(walker.rest) <= 0.0:
+				JevCafe.decide(String(walker.id), Vector2i(roundi(walker.tile.x), roundi(walker.tile.y)), _cat_scene_objects(), _cat_places(), String(walker.personality), walker.history)
+	for walker in _cat_walkers:
+		if float(walker.rest) > 0.0:
+			walker.rest = maxf(0.0, float(walker.rest) - delta)
+			var resting_node: Sprite2D = walker.node
+			var resting := String(walker.action)
+			resting_node.scale = Vector2(0.35, 0.29) if resting == "nap" else Vector2(0.35, 0.32) if resting == "sit" else Vector2(0.35, 0.35)
+			if walker.rest <= 0.0:
+				resting_node.scale = Vector2(0.35, 0.35)
+				resting_node.rotation = 0.0
+				walker.action = "wander"
+		elif walker.wait > 0.0:
+			walker.wait = maxf(0.0, walker.wait - delta)
+		elif walker.elapsed >= walker.duration and float(walker.rest) == -1.0:
+			walker.rest = 2.5
+			if String(walker.action) == "nap":
+				walker.node.rotation = -0.12
+			elif String(walker.action) == "greet":
+				walker.node.rotation = 0.12
+			elif String(walker.action) == "sit":
+				walker.node.scale = Vector2(0.35, 0.28)
+			else:
+				walker.node.rotation = 0.0
+		elif walker.elapsed < walker.duration:
+			walker.elapsed = minf(walker.duration, walker.elapsed + delta)
+			var t: float = walker.elapsed / walker.duration
+			walker.tile = walker.from.lerp(walker.to, t)
+			var node: Sprite2D = walker.node
+			node.position = ISO.tile_to_screen(walker.tile.x, walker.tile.y)
+			node.z_index = 100 + roundi(node.position.y)
 	if visible and not _touches.is_empty() and _overlay_open():
 		_cancel_gesture()
 	if not visible or _mode != "drag" or _drag_decor.is_empty() or not _moved:

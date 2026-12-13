@@ -73,7 +73,9 @@ const MERGE_COLORS := {
 
 ## Когда игрок последний раз касался экрана (для подсказки «что слить»).
 var _last_input_ms := 0
-## Клетка, для которой открыто меню действий (-1 — закрыто).
+## Клетка, для которой открыто меню действий (-й
+## 
+##  е091 — закрыто).
 var _action_cell: int = -1
 ## Выполнено заказов всего (условие открытия котов, GDD §8.2), ключ сейва orders_done.
 var _orders_done: int = 0
@@ -210,7 +212,11 @@ func _show_merge_pointer(pair: Vector2i) -> void:
 		var end: Vector2 = _board.to_global(_board.cell_center(pair.y))
 		var pixels := texture.get_size()
 		var fitted := pixels * minf(pointer.size.x / pixels.x, pointer.size.y / pixels.y)
-		pointer.global_position = start.lerp(end, progress) - (pointer.size - fitted) / 2.0 - fitted * tip
+		# Позиция рассчитывается через global_transform: позиция Control внутри HUD,
+		# заданная мировыми координатами поля, смещалась при CanvasLayer/transforms.
+		var target := start.lerp(end, progress)
+		# CanvasLayer работает в экранных координатах, без обратного transform HUD.
+		pointer.position = target - (pointer.size - fitted) / 2.0 - fitted * tip
 	var rest_tip := Vector2(0.614, 0.828)
 	var drag_tip := Vector2(0.550, 0.896)
 	var drop_tip := Vector2(0.708, 0.859)
