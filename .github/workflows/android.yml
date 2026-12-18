@@ -1,7 +1,15 @@
-name: Android build
+name: Android APK (CD)
 
 on:
+  push:
+    branches: [main]
+    tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      build_aab:
+        description: "Также собрать AAB для Google Play (gradle build)"
+        type: boolean
+        default: false
 
 env:
   GODOT_VERSION: "4.7.2"
@@ -14,9 +22,12 @@ env:
 
 
 jobs:
-  # APK (release, legacy export). Основной артефакт для плейтеста.
-  apk:
+  # Собирает release APK (и опционально AAB для Google Play) на серверах GitHub.
+  # Полностью синхронизирован по CD с ios.yml: Releases, Telegram (с fallback на ссылку > 50 MB), Artifacts.
+  build:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -32,7 +43,7 @@ jobs:
           curl -fL -o godot.zip "$BASE/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
           curl -fL -o templates.tpz "$BASE/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
           unzip -q godot.zip
-          mv Godot_v${GODOT_VERSION}-stable_linux.x86_64 godot
+          mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" godot
           chmod +x godot
           mkdir -p ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
           unzip -q templates.tpz -d tmp_templates
@@ -44,16 +55,25 @@ jobs:
 
       - name: Configure Android SDK
         run: |
-          sdkmanager "platforms;android-36" "build-tools;36.1.0"
+          set -e
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          SDKMANAGER="$(command -v sdkmanager || echo "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager")"
+          if [ ! -x "$SDKMANAGER" ]; then
+            echo "::error::sdkmanager не найден (ANDROID_HOME=$SDK_ROOT)"
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.1.0"
+          GODOT_MINOR="${GODOT_VERSION%.*}"
           mkdir -p ~/.config/godot
-          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\n' "$JAVA_HOME" "$ANDROID_HOME" > ~/.config/godot/editor_settings-4.7.tres
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\n' "$JAVA_HOME" "$SDK_ROOT" > ~/.config/godot/editor_settings-${GODOT_MINOR}.tres
 
       - name: Prepare keystore
         run: |
           set -e
           KS="$RUNNER_TEMP/release.keystore"
           if [ -n "$KEYSTORE_BASE64" ]; then
-            : "${KEYSTORE_USER:?Missing keystore alias}" "${KEYSTORE_PASSWORD:?Missing keystore password}"
+            : "${KEYSTORE_USER:?Missing ANDROID_KEYSTORE_USER}" "${KEYSTORE_PASSWORD:?Missing ANDROID_KEYSTORE_PASSWORD}"
             echo "$KEYSTORE_BASE64" | base64 -d > "$KS"
             USER="$KEYSTORE_USER"
             PASS="$KEYSTORE_PASSWORD"
@@ -74,23 +94,67 @@ jobs:
 
       - name: Export APK
         run: |
+          set -e
           mkdir -p build/android
-          "$GODOT" --headless --verbose --export-release "Android" "build/android/${PROJECT_NAME}.apk"
-          ls -la build/android
+          # Страховка: гарантированно убираем editor-only _mcp_game_helper из project.godot на время экспорта.
+          cp project.godot project.godot.bak
+          trap 'mv -f project.godot.bak project.godot' EXIT
+          python3 -c 'import pathlib; p=pathlib.Path("project.godot"); p.write_text("".join(l for l in p.read_text().splitlines(True) if not l.startswith("_mcp_game_helper=")))'
+          "$GODOT" --headless --export-release "Android" "build/android/${PROJECT_NAME}.apk"
+          ls -lh "build/android/${PROJECT_NAME}.apk"
+
+      - name: Export AAB (optional)
+        if: inputs.build_aab == true
+        run: |
+          set -e
+          mkdir -p build/android
+          cp project.godot project.godot.bak
+          trap 'mv -f project.godot.bak project.godot' EXIT
+          python3 -c 'import pathlib; p=pathlib.Path("project.godot"); p.write_text("".join(l for l in p.read_text().splitlines(True) if not l.startswith("_mcp_game_helper=")))'
+          "$GODOT" --headless --install-android-build-template --export-release "Android AAB" "build/android/${PROJECT_NAME}.aab"
+          ls -lh "build/android/${PROJECT_NAME}.aab"
+
+      - name: Publish APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="android-build-$GITHUB_RUN_ID"
+          FLAGS=(--prerelease --title "Android build $GITHUB_RUN_NUMBER")
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            TAG="$GITHUB_REF_NAME"
+            FLAGS=(--verify-tag --title "$TAG")
+          fi
+          APK="build/android/${PROJECT_NAME}.apk"
+          FILES=("$APK")
+          if [ -f "build/android/${PROJECT_NAME}.aab" ]; then
+            FILES+=("build/android/${PROJECT_NAME}.aab")
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${FILES[@]}" --clobber
+          else
+            gh release create "$TAG" "${FILES[@]}" "${FLAGS[@]}" --target "$GITHUB_SHA" \
+              --notes "Android release build (GitHub Actions)."
+          fi
+          echo "RELEASE_URL=$(gh release view "$TAG" --json url -q .url)" >> "$GITHUB_ENV"
 
       - name: Send APK to Telegram
+        continue-on-error: true
         if: env.TG_TOKEN != ''
         run: |
           APK="build/android/${PROJECT_NAME}.apk"
           SIZE=$(stat -c%s "$APK")
           echo "APK size: $((SIZE / 1024 / 1024)) MB"
-          if [ "$SIZE" -gt 52428800 ]; then
-            echo "::error::APK больше 50 MB — Bot API такой файл не примет"
-            exit 1
-          fi
 
           API="https://api.telegram.org/bot${TG_TOKEN}"
           CAPTION="${PROJECT_NAME} • apk • ${GITHUB_REF_NAME} • ${GITHUB_SHA:0:7}"
+          # Bot API не примет файл > 50 MB — шлём ссылку на GitHub Release, сборка не падает.
+          BIG=0
+          if [ "$SIZE" -gt 52428800 ]; then BIG=1; fi
+          if [ "$BIG" = 1 ]; then
+            echo "::warning::APK больше 50 MB — отправляю ссылку на релиз вместо файла"
+            CAPTION=$(printf '%s\nслишком большой для Telegram (%s MB), качай из релиза:\n%s' \
+              "$CAPTION" "$((SIZE / 1024 / 1024))" "$RELEASE_URL")
+          fi
           FILE_ID=""
           FAILED=0
 
@@ -99,10 +163,14 @@ jobs:
             ID=$(echo "$RAW" | xargs)
             [ -z "$ID" ] && continue
 
-            if [ -z "$FILE_ID" ]; then
+            if [ "$BIG" = 1 ]; then
+              RESP=$(curl -sS -F chat_id="$ID" -F text="$CAPTION" -F disable_web_page_preview=true "$API/sendMessage")
+            elif [ -z "$FILE_ID" ]; then
+              # первый получатель — реальная загрузка файла
               RESP=$(curl -sS -F chat_id="$ID" -F document=@"$APK" -F caption="$CAPTION" "$API/sendDocument")
               FILE_ID=$(echo "$RESP" | jq -r '.result.document.file_id // empty')
             else
+              # остальным — по file_id, без повторной загрузки
               RESP=$(curl -sS -F chat_id="$ID" -F document="$FILE_ID" -F caption="$CAPTION" "$API/sendDocument")
             fi
 
@@ -122,71 +190,8 @@ jobs:
           path: build/android/${{ env.PROJECT_NAME }}.apk
           if-no-files-found: error
 
-  # AAB (release, gradle build). Для загрузки в Google Play.
-  aab:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Install Godot + export templates
-        run: |
-          BASE="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
-          cd "$RUNNER_TEMP"
-          curl -fL -o godot.zip "$BASE/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
-          curl -fL -o templates.tpz "$BASE/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
-          unzip -q godot.zip
-          mv Godot_v${GODOT_VERSION}-stable_linux.x86_64 godot
-          chmod +x godot
-          mkdir -p ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
-          unzip -q templates.tpz -d tmp_templates
-          mv tmp_templates/templates/* ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/
-          echo "GODOT=$RUNNER_TEMP/godot" >> "$GITHUB_ENV"
-
-      - name: Import & selftest
-        run: bash tools/ci_selftest.sh "$GODOT"
-
-      - name: Configure Android SDK
-        run: |
-          sdkmanager "platforms;android-36" "build-tools;36.1.0"
-          mkdir -p ~/.config/godot
-          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\n' "$JAVA_HOME" "$ANDROID_HOME" > ~/.config/godot/editor_settings-4.7.tres
-
-      - name: Prepare keystore
-        run: |
-          set -e
-          KS="$RUNNER_TEMP/release.keystore"
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            : "${KEYSTORE_USER:?Missing keystore alias}" "${KEYSTORE_PASSWORD:?Missing keystore password}"
-            echo "$KEYSTORE_BASE64" | base64 -d > "$KS"
-            USER="$KEYSTORE_USER"
-            PASS="$KEYSTORE_PASSWORD"
-          else
-            echo "::warning::ANDROID_KEYSTORE_* не заданы — генерирую временный keystore. Годится только для внутреннего теста."
-            keytool -genkeypair -v -keystore "$KS" -alias mvpkey \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass mvp123456 -keypass mvp123456 \
-              -dname "CN=MVP, OU=Dev, O=Dev, L=City, ST=State, C=US"
-            USER="mvpkey"
-            PASS="mvp123456"
-          fi
-          {
-            echo "GODOT_ANDROID_KEYSTORE_RELEASE_PATH=$KS"
-            echo "GODOT_ANDROID_KEYSTORE_RELEASE_USER=$USER"
-            echo "GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=$PASS"
-          } >> "$GITHUB_ENV"
-
-      - name: Export AAB
-        run: |
-          mkdir -p build/android
-          "$GODOT" --headless --verbose --install-android-build-template --export-release "Android AAB" "build/android/${PROJECT_NAME}.aab"
-          ls -la build/android
-
       - uses: actions/upload-artifact@v4
+        if: inputs.build_aab == true
         with:
           name: ${{ env.PROJECT_NAME }}-aab
           path: build/android/${{ env.PROJECT_NAME }}.aab
