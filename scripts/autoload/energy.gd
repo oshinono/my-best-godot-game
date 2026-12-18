@@ -65,10 +65,6 @@ func is_full() -> bool:
 	return _value >= maximum
 
 
-func can_spend(amount: int) -> bool:
-	return _value >= amount
-
-
 func spend(amount: int) -> bool:
 	if amount <= 0:
 		return true
@@ -107,8 +103,8 @@ func grant_changes(amount: int) -> Dictionary:
 	return {"energy": value, "energy_next_ts": next_ts, "energy_ts": maxf(0.0, next_ts - _regen_seconds)}
 
 func sync_grant() -> void:
-	_value = int(SaveManager.get_value("energy"))
-	_next_ts = float(SaveManager.get_value("energy_next_ts"))
+	_value = int(SaveManager.get_value("energy", 100))
+	_next_ts = float(SaveManager.get_value("energy_next_ts", 0.0))
 	_seconds_left = maxf(0.0, _next_ts - Time.get_unix_time_from_system())
 	energy_changed.emit(_value, maximum)
 

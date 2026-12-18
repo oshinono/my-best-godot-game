@@ -1,7 +1,8 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/energy_popup.gd" id="1_script"]
-[ext_resource type="Texture2D" path="res://assets/ui/theme/icon_energy.png" id="2_energy"]
+[ext_resource type="Texture2D" path="res://assets/ui/theme/icon_energy_main.png" id="2_energy"]
+[ext_resource type="Texture2D" path="res://assets/ui/kit/energy_hero.png" id="3_hero"]
 
 [node name="EnergyPopup" type="CanvasLayer"]
 layer = 3
@@ -14,7 +15,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0, 0, 0, 0.55)
+color = Color(0.16, 0.09, 0.05, 0.74)
 
 [node name="Safe" type="MarginContainer" parent="."]
 unique_name_in_owner = true
@@ -31,51 +32,87 @@ mouse_filter = 2
 
 [node name="Panel" type="PanelContainer" parent="Safe/Center"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(660, 0)
+custom_minimum_size = Vector2(580, 0)
 layout_mode = 2
 theme_type_variation = &"PopupFrame"
 
 [node name="Box" type="VBoxContainer" parent="Safe/Center/Panel"]
 layout_mode = 2
-theme_override_constants/separation = 18
+theme_override_constants/separation = 14
 
 [node name="Header" type="HBoxContainer" parent="Safe/Center/Panel/Box"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 8
 
 [node name="TitleSpacer" type="Control" parent="Safe/Center/Panel/Box/Header"]
 custom_minimum_size = Vector2(56, 0)
 layout_mode = 2
 
-[node name="Title" type="Label" parent="Safe/Center/Panel/Box/Header"]
-unique_name_in_owner = true
+[node name="Signboard" type="PanelContainer" parent="Safe/Center/Panel/Box/Header"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_type_variation = &"TitleLabel"
+theme_type_variation = &"Signboard"
+
+[node name="Title" type="Label" parent="Safe/Center/Panel/Box/Header/Signboard"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"SignTitle"
+theme_override_font_sizes/font_size = 26
 text = "Энергия закончилась"
 horizontal_alignment = 1
+vertical_alignment = 1
 autowrap_mode = 3
 
 [node name="Close" type="Button" parent="Safe/Center/Panel/Box/Header"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(52, 48)
+custom_minimum_size = Vector2(56, 58)
 layout_mode = 2
 size_flags_vertical = 4
-theme_type_variation = &"SmallButton"
-text = "✕"
+theme_type_variation = &"CloseButton"
+accessibility_name = "Закрыть"
 
-[node name="Timer" type="Label" parent="Safe/Center/Panel/Box"]
+[node name="HeroStage" type="Control" parent="Safe/Center/Panel/Box"]
+custom_minimum_size = Vector2(0, 250)
+layout_mode = 2
+
+[node name="HeroArt" type="TextureRect" parent="Safe/Center/Panel/Box/HeroStage"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("3_hero")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="TimerAnchor" type="CenterContainer" parent="Safe/Center/Panel/Box/HeroStage"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -54.0
+offset_bottom = -10.0
+grow_horizontal = 2
+grow_vertical = 0
+
+[node name="TimerPill" type="PanelContainer" parent="Safe/Center/Panel/Box/HeroStage/TimerAnchor"]
+layout_mode = 2
+theme_type_variation = &"WoodPill"
+
+[node name="Timer" type="Label" parent="Safe/Center/Panel/Box/HeroStage/TimerAnchor/TimerPill"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"BodyLabel"
+theme_type_variation = &"WoodLabel"
 horizontal_alignment = 1
-autowrap_mode = 3
 
 [node name="Reward" type="Button" parent="Safe/Center/Panel/Box"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 80)
+custom_minimum_size = Vector2(0, 68)
 layout_mode = 2
-theme_type_variation = &"PrimaryButton"
+theme_type_variation = &"SuccessButton"
 text = "+15 энергии за рекламу"
 icon = ExtResource("2_energy")
 
@@ -84,7 +121,7 @@ unique_name_in_owner = true
 visible = false
 layout_mode = 2
 size_flags_horizontal = 4
-theme_type_variation = &"BottomBar"
+theme_type_variation = &"CreamPill"
 
 [node name="Hint" type="Label" parent="Safe/Center/Panel/Box/LimitBadge"]
 unique_name_in_owner = true

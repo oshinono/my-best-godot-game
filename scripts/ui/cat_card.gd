@@ -1,60 +1,72 @@
 extends PanelContainer
 
-## Карточка кота (scenes/ui/cat_card.tscn): слот слева под портрет, справа имя,
-## редкость, история и (в Меню → Коты) выбор активного бариста.
+## Карточка кота (scenes/ui/cat_card.tscn): аккуратная альбомная карточка в стиле
+## кофейни — слева рамка портрета, справа имя/роль, звёзды редкости, статус,
+## выделенный перк бариста, короткая история и кнопка выбора.
 
 signal selected(cat_id: String)
 
 const DATA := preload("res://scripts/data/meta.gd")
 const ART := preload("res://scripts/data/art.gd")
-const COLOR_TEXT := Color("4A3A2E")
-const COLOR_MUTED := Color("8A7566")
+const COLOR_TEXT := Color("3E2414")
+const COLOR_MUTED := Color("7A563E")
 
 
-## `extra` — короткая пометка в строке статуса (например, шанс выпадения).
-## `selectable` / `is_active` — переключение активного бариста прямо в списке котов.
 func setup(cat: Dictionary, unlocked: bool, extra := "", selectable := false, is_active := false) -> void:
 	var cat_id := String(cat.get("id", ""))
 	var rarity := String(cat.get("rarity", "common"))
 	var is_rare := rarity != "common"
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color("FFEBB5") if (is_rare and unlocked) else Color("FFF6E8")
-	style.border_color = Color("5FA868") if is_active else (Color("D99B26") if (is_rare and unlocked) else Color("D6C0A5"))
-	style.set_border_width_all(3 if is_active else 2)
-	style.set_corner_radius_all(16)
-	style.content_margin_left = 116.0
-	style.content_margin_top = 14.0
-	style.content_margin_right = 18.0
-	style.content_margin_bottom = 14.0
-	add_theme_stylebox_override("panel", style)
+	if is_active:
+		theme_type_variation = &"CatCardRareActive" if (is_rare and unlocked) else &"CatCardActive"
+	elif not unlocked:
+		theme_type_variation = &"CafeCardMuted"
+	else:
+		theme_type_variation = &"CatCardRare" if is_rare else &"CatCardNormal"
+
+	var frame := %PortraitFrame as PanelContainer
+	if is_active:
+		frame.theme_type_variation = &"PortraitSlotSage"
+	elif is_rare and unlocked:
+		frame.theme_type_variation = &"PortraitSlotGold"
+	else:
+		frame.theme_type_variation = &"PortraitSlot"
 
 	var cat_name := tr(String(cat.get("name", "")))
 	var portrait := %Portrait as TextureRect
-	var art := ART.cat_texture(cat_id) if unlocked else null
+	var art := ART.cat_texture(cat_id)
 	portrait.texture = art
 	portrait.visible = art != null
+	portrait.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	# Закрытый кот показывается тёплым силуэтом, а не пустым вопросом.
+	portrait.modulate = Color.WHITE if unlocked else Color(0.24, 0.15, 0.09, 0.52)
 	var letter := %Letter as Label
 	letter.visible = art == null
 	letter.text = cat_name.left(1) if unlocked else "?"
+	letter.add_theme_color_override("font_color", COLOR_TEXT if unlocked else COLOR_MUTED)
+
 	var name_label := %Name as Label
 	name_label.text = "%s · %s" % [cat_name, tr(String(cat.get("role", "")))]
 	name_label.add_theme_color_override("font_color", COLOR_TEXT if unlocked else COLOR_MUTED)
 	(%Stars as Label).text = "★".repeat(DATA.rarity_stars(rarity))
+
+	var status_pill := %StatusPill as PanelContainer
+	status_pill.theme_type_variation = &"HoneyPill" if (is_rare and unlocked) else &"CreamPill"
 	(%Status as Label).text = "%s · %s%s" % [
-		tr(DATA.rarity_name(rarity)), tr("В кафе") if unlocked else Meta.cat_status(cat),
+		tr(DATA.rarity_name(rarity)),
+		tr("В кафе") if unlocked else tr(Meta.cat_status(cat)),
 		" · " + extra if not extra.is_empty() else "",
 	]
-	var story := %Story as Label
+
 	var perk := DATA.barista_perk(cat_id)
-	var parts := PackedStringArray()
-	if not perk.is_empty():
-		parts.append("★ " + tr(DATA.perk_text(perk)))
+	var perk_pill := %PerkPill as PanelContainer
+	perk_pill.visible = not perk.is_empty()
+	if perk_pill.visible:
+		(%Perk as Label).text = "★ " + tr(DATA.perk_text(perk))
+
+	var story := %Story as Label
 	var bio := String(cat.get("story", ""))
-	if not bio.is_empty():
-		parts.append(tr(bio))
-	story.text = "
-".join(parts)
+	story.text = tr(bio) if not bio.is_empty() else ""
 	story.visible = not story.text.is_empty()
 
 	var select_btn := %Select as Button

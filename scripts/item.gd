@@ -17,8 +17,8 @@ const GEN_SPRITE_FILL := 0.5
 ## Свой арт генератора (кофемашина, витрина, горшок) — крупнее, на подложке.
 const GEN_ART_FILL := 0.72
 const GEN_ART_DIR := "res://assets/generators/"
-const GEN_GOLD := Color("F2B01E")
-const GEN_DARK := Color("4A3226")
+const GEN_GOLD := Color("E8A838")
+const GEN_DARK := Color("4E2F1A")
 
 ## Арт генераторов по цепочке (null — файла нет): ResourceLoader.exists на
 ## каждый _refresh (захват, бросок, раскладка) — лишний поход в файловую систему.
@@ -209,7 +209,7 @@ func _draw() -> void:
 	if _body_style == null:
 		_body_style = StyleBoxFlat.new()
 		_body_style.border_color = GEN_GOLD
-		_body_style.shadow_color = Color(0, 0, 0, 0.2)
+		_body_style.shadow_color = Color(0.243, 0.141, 0.078, 0.25)
 		_body_style.shadow_size = 4
 	var body := _body_style
 	body.bg_color = Placeholders.chain_color(target).lightened(0.45)
@@ -228,7 +228,7 @@ func _draw() -> void:
 func _draw_overlay() -> void:
 	if _cell_size <= 1.0:
 		return
-	var font := ThemeDB.fallback_font
+	var font := (preload("res://resources/ui_theme.tres") as Theme).default_font
 	var side := _cell_size * 0.84
 	if _match_hint:
 		var ring := _cell_size * 0.43
@@ -254,7 +254,7 @@ func _draw_overlay() -> void:
 			var r := _cell_size * 0.13
 			var c := Vector2(side * 0.5 - r * 0.7, side * 0.5 - r * 0.7)
 			_overlay.draw_circle(c, r, GEN_DARK)
-			_overlay.draw_circle(c, r * 0.82, Color("7CC35A"))
+			_overlay.draw_circle(c, r * 0.82, Color("6F9E46"))
 			var fs := maxi(1, int(r * 1.15))
 			_overlay.draw_string(font, c + Vector2(-r, fs * 0.36), str(maxi(data.charges, 0)),
 				HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, fs, Color.WHITE)

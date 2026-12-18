@@ -42,17 +42,6 @@ func add_coins(amount: int) -> void:
 	coins_changed.emit(coins())
 
 
-## Списать монеты, если хватает. Возвращает false и ничего не меняет иначе.
-func spend_coins(cost: int) -> bool:
-	if cost <= 0:
-		return true
-	if coins() < cost:
-		return false
-	SaveManager.set_value("coins", coins() - cost)
-	coins_changed.emit(coins())
-	return true
-
-
 # --- Гемы ------------------------------------------------------------------------
 
 func gems() -> int:

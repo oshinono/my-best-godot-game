@@ -1,6 +1,6 @@
 extends Node2D
 
-## Прототип ядра (фаза 1): поле 7×8, генераторы, drag-and-drop, слияние,
+## Прототип ядра (фаза 1): поле 7×6, генераторы, drag-and-drop, слияние,
 ## энергия, заказы, монеты, сохранение. Арт — плейсхолдеры (scripts/placeholders.gd).
 ##
 ## Дерево экрана — сцена scenes/game.tscn (фон, поле, HUD, эффекты, попапы,
@@ -17,7 +17,7 @@ const SELFTEST := preload("res://scripts/dev/selftest.gd")
 const ORDER_MANAGER := preload("res://scripts/order_manager.gd")
 ## Резолвер реального арта (assets/) — тоже через preload, см. комментарий выше.
 const ART := preload("res://scripts/data/art.gd")
-## Таблицы меты (12 котов, 7 наград, 9 предметов декора) — scripts/data/meta.gd.
+## Таблицы меты (13 котов, 7 наград, 25 предметов декора) — scripts/data/meta.gd.
 const META_DATA := preload("res://scripts/data/meta.gd")
 ## Силы вибрации (enum Strength) — scripts/autoload/haptics.gd, docs/platform.md, часть 3.
 ## Берём константой, а не через автолоад: `Haptics.Strength` через узел
@@ -73,9 +73,7 @@ const MERGE_COLORS := {
 
 ## Когда игрок последний раз касался экрана (для подсказки «что слить»).
 var _last_input_ms := 0
-## Клетка, для которой открыто меню действий (-й
-## 
-##  е091 — закрыто).
+## Клетка, для которой открыто меню действий (-1 — закрыто).
 var _action_cell: int = -1
 ## Выполнено заказов всего (условие открытия котов, GDD §8.2), ключ сейва orders_done.
 var _orders_done: int = 0
@@ -360,6 +358,7 @@ func _connect_hud() -> void:
 	_settings_popup.tour_requested.connect(_restart_tour)
 	for layer in [_currency_shop, _meta_popup, _settings_popup, _cafe_view]:
 		layer.closed.connect(_dismiss_tour)
+	_meta_popup.closed.connect(_refresh_meta_badge)
 	# HUD — сцена scenes/ui/game_hud.tscn на контейнерах: шапка, заказы, статус,
 	# область поля, генераторы, нижний ряд. Сама держит safe area и не ловит
 	# ввод в области поля (mouse_filter = IGNORE), поэтому поле кликабельно.
@@ -949,7 +948,7 @@ func _on_gems_changed(value: int) -> void:
 func _on_settings_pressed() -> void:
 	Haptics.selection()
 	_settings_popup.open()
-	_show_tour("settings", "Звук и вибрацию можно выключить в настройках.")
+	_show_tour("settings", "Вибрацию можно выключить в настройках.")
 
 
 # --- Кнопки нового HUD (scripts/ui/game_hud.gd) ------------------------------
@@ -988,22 +987,20 @@ func _on_daily_claim() -> void:
 	var coins := int(reward.get("coins", 0))
 	var gems := int(reward.get("gems", 0)) + int(result.get("gems", 0))
 	var energy := int(reward.get("energy", 0))
-	var cat_id := String(result.get("cat", ""))
-	if cat_id != "":
-		Haptics.selection(HAPTICS.Strength.HEAVY)
-	else:
-		Haptics.selection(HAPTICS.Strength.MEDIUM)
-	var text := "Награда за день %d: " % int(result.get("day", 0))
+	var keys := int(reward.get("keys", 0))
+	var cat_id := ""
+	Haptics.selection(HAPTICS.Strength.HEAVY if keys > 0 else HAPTICS.Strength.MEDIUM)
+	# tr() на шаблоне до подстановки
+	var text := tr("Награда за день %d: ") % int(result.get("day", 0))
 	if coins > 0:
-		text += "+%d %s " % [coins, _plural(coins, "монета", "монеты", "монет")]
+		text += tr("+%d монет ") % coins
 	if gems > 0:
-		text += "+%d %s " % [gems, _plural(gems, "гем", "гема", "гемов")]
+		text += tr("+%d гемов ") % gems
 	if energy > 0:
-		text += "+%d энергии " % energy
-	if cat_id != "":
-		var cat := META_DATA.cat(cat_id)
-		text += "кот %s!" % String(cat.get("name", cat_id))
-	_log_game_event("daily_reward_claim", {"day": int(result.get("day", 0)), "coins": coins, "gems": gems, "energy": energy, "cat": cat_id})
+		text += tr("+%d энергии ") % energy
+	if keys > 0:
+		text += tr("+%d ключ от кейса") % keys
+	_log_game_event("daily_reward_claim", {"day": int(result.get("day", 0)), "coins": coins, "gems": gems, "energy": energy, "keys": keys})
 	_notify(text.strip_edges(), "success")
 	_refresh_hud()
 	_refresh_meta_badge()
@@ -1054,7 +1051,7 @@ func _on_decor_remove(decor_id: String) -> void:
 ## Новый кот: сигнал Meta (уровень кофейни / заказы / котовый сундук).
 func _on_cat_unlocked(cat: Dictionary) -> void:
 	Haptics.selection(HAPTICS.Strength.HEAVY)
-	_notify("Новый кот: %s (%s)" % [String(cat.get("name", "")), String(cat.get("role", ""))], "success")
+	_notify(tr("Новый кот: %s (%s)") % [tr(String(cat.get("name", ""))), tr(String(cat.get("role", "")))], "success")
 	_log_game_event("cat_unlocked", {"cat": String(cat.get("id", "")), "rarity": String(cat.get("rarity", "common")), "total": Meta.cat_count()})
 	_refresh_meta_badge()
 
@@ -1066,12 +1063,14 @@ func _check_cat_unlocks() -> void:
 	_refresh_meta_badge()
 
 
-## Точка-бейдж на кнопке меню: готова ежедневная награда и/или есть кот,
-## чьи условия уже выполнены (альбом «Коты» ждёт).
+## Точки-бейджи на кнопках HUD: ежедневная, пропуск, кейсы и коты.
 func _refresh_meta_badge() -> void:
 	if _hud == null:
 		return
-	_hud.set_menu_notification(Meta.can_claim() or _has_pending_cat())
+	var claimed := int(SaveManager.get_value("pass_claimed_through", 0))
+	var level_max := int(Config.get_value("cafe_level_max"))
+	var pass_ready := mini(Progress.level, level_max) > claimed
+	_hud.set_notifications(Meta.can_claim(), pass_ready, Meta.case_keys() > 0, _has_pending_cat())
 
 
 ## Есть ли кот, которого можно открыть прямо сейчас (уровень + число заказов).
@@ -1107,8 +1106,8 @@ func _on_sell_all() -> void:
 	var coins := Wallet.coins() - coins_before
 	if sold > 0:
 		Haptics.selection()
-		_notify("Продано предметов: %d · +%d %s" % [sold, coins,
-			_plural(coins, "монета", "монеты", "монет")], "success", COIN_ICON)
+		_notify(tr("Продано предметов: %d · +%d %s") % [sold, coins,
+			tr(_plural(coins, "монета", "монеты", "монет"))], "success", COIN_ICON)
 	else:
 		_notify("Продавать нечего", "info")
 	Analytics.log_event("sell_all", {"count": sold, "coins": coins})
@@ -1182,8 +1181,12 @@ func _show_tour(step: String, message: String) -> void:
 	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	panel.offset_left = -250
 	panel.offset_right = 250
+	var paper := PanelContainer.new()
+	paper.theme_type_variation = &"MenuPaper"
+	panel.add_child(paper)
 	var box := VBoxContainer.new()
-	panel.add_child(box)
+	box.add_theme_constant_override("separation", 10)
+	paper.add_child(box)
 	var body := HBoxContainer.new()
 	box.add_child(body)
 	if ResourceLoader.exists(BOSS_SHEET):
@@ -1209,7 +1212,7 @@ func _show_tour(step: String, message: String) -> void:
 	box.add_child(row)
 	for skip in [false, true]:
 		var button := Button.new()
-		button.theme_type_variation = &"SecondaryButton" if skip else &"PrimaryButton"
+		button.theme_type_variation = &"SecondaryButton" if skip else &"SuccessButton"
 		button.text = tr("Пропустить обучение" if skip else "Понятно")
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

@@ -566,7 +566,7 @@ func _setup_board_styles() -> void:
 	_locked_tile.set_border_width_all(2)
 	_locked_tile.set_corner_radius_all(10)
 	_tray.bg_color = Color("c8986a")
-	_tray.border_color = Color("5a341c")
+	_tray.border_color = Color("4E2F1A")
 	_tray.set_border_width_all(4)
 	_tray.set_corner_radius_all(20)
 	_tray.shadow_color = Color("3d211066")
@@ -581,7 +581,7 @@ func _setup_board_styles() -> void:
 		tile.border_width_bottom = 3
 		_tiles.append(tile)
 	# Invalid pair / move / merge / locked cell.
-	for tint: Color in [Color("cf5d52"), Color("65c452"), Color("ffe794"), Color("765099")]:
+	for tint: Color in [Color("D97852"), Color("6F9E46"), Color("F2BC52"), Color("7A563E")]:
 		var target := StyleBoxFlat.new()
 		target.draw_center = false
 		target.border_color = tint
@@ -603,7 +603,7 @@ func _draw() -> void:
 				draw_style_box(_locked_tile, rect)
 				draw_texture_rect(COBWEB_TEX, rect.grow(-5.0), false, Color(1.0, 1.0, 1.0, 0.22))
 				var fs := maxi(1, int(cell_size * 0.19))
-				draw_string(ThemeDB.fallback_font, Vector2(rect.position.x, rect.get_center().y + fs * 0.35),
+				draw_string((preload("res://resources/ui_theme.tres") as Theme).default_font, Vector2(rect.position.x, rect.get_center().y + fs * 0.35),
 					TranslationServer.translate("Ур. %d") % _unlock_level(cell),
 					HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, fs, Color(1.0, 0.96, 0.9, 0.65))
 			else:

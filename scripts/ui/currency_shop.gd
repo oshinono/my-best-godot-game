@@ -1,8 +1,8 @@
 extends "res://scripts/ui/popup_base.gd"
 
-## Единый экран магазина внутриигровой валюты (T18):
-## живой баланс, фильтр «Все / Гемы / Монеты», баннер первой покупки (+25 гемов),
-## двухколоночные сетки пакетов с локализованными ценами из SDK.
+## Магазин внутриигровой валюты (scenes/ui/currency_shop.tscn) в стиле main_cafe_scene.png:
+## вывеска «Магазин», пилюли баланса, деревянный переключатель «Все / Гемы / Монеты»,
+## золотой баннер первой покупки и двухколоночная витрина пакетов.
 
 const ICONS := {
 	"gems": preload("res://assets/ui/theme/icon_gem_main.png"),
@@ -97,7 +97,7 @@ func _rebuild() -> void:
 		var sku := String(Config.get_value("iap_test_sku"))
 		var button := Button.new()
 		button.theme_type_variation = &"SecondaryButton"
-		button.custom_minimum_size.y = 64
+		button.custom_minimum_size.y = 60
 		button.text = tr("Тестовый SKU")
 		button.icon = ICONS["gems"]
 		button.disabled = not _pending.is_empty()
@@ -107,44 +107,42 @@ func _rebuild() -> void:
 	_relayout()
 
 
-## Яркий баннер одноразового предложения первой покупки (как Starter Pack в merge-играх).
 func _add_starter_banner(bonus_gems: int, base_gems: int) -> void:
 	var panel := PanelContainer.new()
 	panel.name = "FirstPurchaseBanner"
-	var box_style := StyleBoxFlat.new()
-	box_style.bg_color = Color("FFE6B8")
-	box_style.border_color = Color("D98A2B")
-	box_style.set_border_width_all(3)
-	box_style.set_corner_radius_all(22)
-	box_style.content_margin_left = 18.0
-	box_style.content_margin_right = 18.0
-	box_style.content_margin_top = 14.0
-	box_style.content_margin_bottom = 14.0
-	panel.add_theme_stylebox_override("panel", box_style)
+	panel.theme_type_variation = &"CafeCardGold"
 	%List.add_child(panel)
 
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 8)
+	col.add_theme_constant_override("separation", 10)
 	panel.add_child(col)
 
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 12)
 	col.add_child(top)
 
+	var slot := PanelContainer.new()
+	slot.custom_minimum_size = Vector2(68, 68)
+	slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	slot.theme_type_variation = &"PortraitSlotGold"
+	top.add_child(slot)
+
 	var icon := TextureRect.new()
 	icon.texture = ICONS["gems"]
-	icon.custom_minimum_size = Vector2(56, 56)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	top.add_child(icon)
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	slot.add_child(icon)
 
 	var texts := VBoxContainer.new()
 	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	texts.add_theme_constant_override("separation", 2)
+	texts.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	texts.add_theme_constant_override("separation", 4)
 	top.add_child(texts)
 
 	var title := Label.new()
 	title.theme_type_variation = &"HeaderLabel"
+	title.add_theme_font_size_override("font_size", 21)
 	title.text = tr("Первая покупка: +%d гемов") % bonus_gems
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	texts.add_child(title)
@@ -157,8 +155,8 @@ func _add_starter_banner(bonus_gems: int, base_gems: int) -> void:
 
 	if base_gems > 0:
 		var cta := Button.new()
-		cta.theme_type_variation = &"PrimaryButton"
-		cta.custom_minimum_size.y = 64
+		cta.theme_type_variation = &"SuccessButton"
+		cta.custom_minimum_size.y = 60
 		cta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var price := _price_label("gems_small")
 		cta.text = "%s · %s" % [tr("+%d гемов") % (base_gems + bonus_gems), price]
@@ -168,10 +166,23 @@ func _add_starter_banner(bonus_gems: int, base_gems: int) -> void:
 
 
 func _add_section(title_key: String, kind: String, skus: Array[String], grants: Dictionary) -> void:
-	var header := Label.new()
-	header.theme_type_variation = &"HeaderLabel"
-	header.text = tr(title_key)
-	%List.add_child(header)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	%List.add_child(row)
+	for side in 2:
+		var line := ColorRect.new()
+		line.color = Color("C2855288")
+		line.custom_minimum_size = Vector2(20, 2)
+		line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(line)
+		if side == 0:
+			var header := Label.new()
+			header.theme_type_variation = &"HeaderLabel"
+			header.add_theme_font_size_override("font_size", 20)
+			header.text = tr(title_key)
+			row.add_child(header)
 
 	var grid := GridContainer.new()
 	grid.columns = 2 if skus.size() > 1 else 1
@@ -195,39 +206,41 @@ func _add_section(title_key: String, kind: String, skus: Array[String], grants: 
 func _add_pack_card(parent: Control, sku: String, kind: String, amount: int, tag: String) -> void:
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color("FFF5E4")
-	style.border_color = Color("D4A373")
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(20)
-	style.content_margin_left = 14.0
-	style.content_margin_right = 14.0
-	style.content_margin_top = 12.0
-	style.content_margin_bottom = 12.0
-	card.add_theme_stylebox_override("panel", style)
+	card.theme_type_variation = &"PackCard"
 	parent.add_child(card)
 
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 8)
+	col.add_theme_constant_override("separation", 10)
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
 	card.add_child(col)
 
 	if not tag.is_empty():
+		var pill := PanelContainer.new()
+		pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		pill.theme_type_variation = &"HoneyPill"
+		col.add_child(pill)
 		var badge := Label.new()
-		badge.theme_type_variation = &"CaptionLabel"
+		badge.theme_type_variation = &"HintLabel"
+		badge.add_theme_color_override("font_color", Color("3E2414"))
 		badge.text = tr(tag)
-		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		col.add_child(badge)
+		pill.add_child(badge)
+
+	var slot := PanelContainer.new()
+	slot.custom_minimum_size = Vector2(76, 76)
+	slot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	slot.theme_type_variation = &"ItemSlot"
+	col.add_child(slot)
 
 	var icon := TextureRect.new()
 	icon.texture = ICONS[kind]
-	icon.custom_minimum_size = Vector2(64, 64)
-	icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	col.add_child(icon)
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	slot.add_child(icon)
 
 	var qty := Label.new()
 	qty.theme_type_variation = &"HeaderLabel"
+	qty.add_theme_font_size_override("font_size", 21)
 	qty.text = tr("+%d монет" if kind == "coins" else "+%d гемов") % amount
 	qty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	qty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -236,7 +249,7 @@ func _add_pack_card(parent: Control, sku: String, kind: String, amount: int, tag
 	var buy := Button.new()
 	buy.name = "Buy_" + sku
 	buy.theme_type_variation = &"BuyButton"
-	buy.custom_minimum_size.y = 60
+	buy.custom_minimum_size.y = 56
 	buy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	buy.text = _price_label(sku)
 	buy.disabled = not Iap.can_purchase(sku) or not _pending.is_empty()
@@ -282,10 +295,11 @@ func _purchase_done(sku: String, _detail = null) -> void:
 
 
 func _relayout() -> void:
+	_base_panel_width = 660.0
 	var ins := SAFE.insets()
 	var width := clampf(get_viewport().get_visible_rect().size.x - ins.x - ins.z - SCREEN_MARGIN * 2.0, 240.0, 660.0)
 	_panel.custom_minimum_size.x = width
 	for grid in _grids:
 		if is_instance_valid(grid):
-			grid.columns = 1 if width < 400.0 or grid.get_child_count() <= 1 else 2
+			grid.columns = 1 if width < 420.0 or grid.get_child_count() <= 1 else 2
 	super()

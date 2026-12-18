@@ -3,88 +3,108 @@
 [ext_resource type="Script" path="res://scripts/ui/cat_card.gd" id="1_r"]
 
 [node name="CatCard" type="PanelContainer"]
-script = ExtResource("1_r")
+custom_minimum_size = Vector2(0, 120)
 size_flags_horizontal = 3
-custom_minimum_size = Vector2(0, 128)
-theme_type_variation = &"ListCard"
+theme_type_variation = &"CatCardNormal"
+script = ExtResource("1_r")
 
-[node name="Slot" type="Control" parent="."]
+[node name="Row" type="HBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="PortraitFrame" type="PanelContainer" parent="Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(114, 114)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_type_variation = &"PortraitSlot"
+
+[node name="Portrait" type="TextureRect" parent="Row/PortraitFrame"]
+unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
 
-[node name="Letter" type="Label" parent="Slot"]
+[node name="Letter" type="Label" parent="Row/PortraitFrame"]
 unique_name_in_owner = true
 visible = false
-layout_mode = 1
-anchor_top = 0.5
-anchor_bottom = 0.5
-offset_left = -104.0
-offset_top = -50.0
-offset_right = -12.0
-offset_bottom = 50.0
-grow_vertical = 2
+layout_mode = 2
 theme_type_variation = &"TitleLabel"
+text = "?"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="Portrait" type="TextureRect" parent="Slot"]
-unique_name_in_owner = true
-layout_mode = 1
-anchor_top = 0.5
-anchor_bottom = 0.5
-offset_left = -104.0
-offset_top = -50.0
-offset_right = -12.0
-offset_bottom = 50.0
-expand_mode = 1
-stretch_mode = 5
-mouse_filter = 2
-
-[node name="Column" type="VBoxContainer" parent="."]
+[node name="Column" type="VBoxContainer" parent="Row"]
 layout_mode = 2
-theme_override_constants/separation = 4
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_override_constants/separation = 6
 
-[node name="NameRow" type="HBoxContainer" parent="Column"]
+[node name="NameRow" type="HBoxContainer" parent="Row/Column"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="Name" type="Label" parent="Column/NameRow"]
+[node name="Name" type="Label" parent="Row/Column/NameRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
-theme_type_variation = &"BodyLabel"
+theme_type_variation = &"HeaderLabel"
+theme_override_font_sizes/font_size = 22
 autowrap_mode = 3
 
-[node name="Select" type="Button" parent="Column/NameRow"]
+[node name="Select" type="Button" parent="Row/Column/NameRow"]
 unique_name_in_owner = true
 visible = false
-custom_minimum_size = Vector2(124, 42)
+custom_minimum_size = Vector2(128, 48)
 layout_mode = 2
 size_flags_vertical = 4
-theme_type_variation = &"SmallButton"
+theme_type_variation = &"PrimaryButton"
+theme_override_font_sizes/font_size = 18
 text = "Выбрать"
 
-[node name="MetaRow" type="HBoxContainer" parent="Column"]
+[node name="MetaRow" type="HBoxContainer" parent="Row/Column"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="Stars" type="Label" parent="Column/MetaRow"]
+[node name="Stars" type="Label" parent="Row/Column/MetaRow"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"HintLabel"
-theme_override_colors/font_color = Color(0.753, 0.337, 0.129, 1)
+theme_override_colors/font_color = Color(0.84, 0.56, 0.14, 1)
 
-[node name="Status" type="Label" parent="Column/MetaRow"]
+[node name="StatusPill" type="PanelContainer" parent="Row/Column/MetaRow"]
 unique_name_in_owner = true
 layout_mode = 2
-size_flags_horizontal = 3
+size_flags_horizontal = 2
+theme_type_variation = &"CreamPill"
+
+[node name="Status" type="Label" parent="Row/Column/MetaRow/StatusPill"]
+unique_name_in_owner = true
+layout_mode = 2
 theme_type_variation = &"HintLabel"
+theme_override_font_sizes/font_size = 15
+autowrap_mode = 0
+
+[node name="PerkPill" type="PanelContainer" parent="Row/Column"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"SagePill"
+
+[node name="Perk" type="Label" parent="Row/Column/PerkPill"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"HintLabel"
+theme_override_colors/font_color = Color(0.22, 0.36, 0.12, 1)
+theme_override_font_sizes/font_size = 16
 autowrap_mode = 3
 
-[node name="Story" type="Label" parent="Column"]
+[node name="Story" type="Label" parent="Row/Column"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"HintLabel"
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 15
 autowrap_mode = 3

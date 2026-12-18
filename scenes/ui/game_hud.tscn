@@ -196,6 +196,22 @@ stretch_mode = 5
 accessibility_name = "Кейсы"
 tooltip_text = "Кейсы"
 
+[node name="CasesNotif" type="TextureRect" parent="Safe/Layout/Bottom/QuickRow/CasesBox/Cases"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -24.0
+offset_top = 4.0
+offset_right = 0.0
+offset_bottom = 28.0
+grow_horizontal = 0
+mouse_filter = 2
+texture = ExtResource("9_r")
+expand_mode = 1
+stretch_mode = 5
+
 [node name="CasesLabel" type="Label" parent="Safe/Layout/Bottom/QuickRow/CasesBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.992, 0.965, 1)
@@ -265,6 +281,22 @@ stretch_mode = 5
 accessibility_name = "Коты"
 tooltip_text = "Коты"
 
+[node name="CatsNotif" type="TextureRect" parent="Safe/Layout/Bottom/DockCenter/DockPanel/DockRow/CatsCol/Menu"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -18.0
+offset_top = -4.0
+offset_right = 6.0
+offset_bottom = 20.0
+grow_horizontal = 0
+mouse_filter = 2
+texture = ExtResource("9_r")
+expand_mode = 1
+stretch_mode = 5
+
 [node name="Label" type="Label" parent="Safe/Layout/Bottom/DockCenter/DockPanel/DockRow/CatsCol"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.29, 0.165, 0.078, 1)
@@ -325,6 +357,22 @@ ignore_texture_size = true
 stretch_mode = 5
 accessibility_name = "Пропуск"
 tooltip_text = "Пропуск"
+
+[node name="PassNotif" type="TextureRect" parent="Safe/Layout/Bottom/DockCenter/DockPanel/DockRow/PassCol/Pass"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -18.0
+offset_top = -4.0
+offset_right = 6.0
+offset_bottom = 20.0
+grow_horizontal = 0
+mouse_filter = 2
+texture = ExtResource("9_r")
+expand_mode = 1
+stretch_mode = 5
 
 [node name="Label" type="Label" parent="Safe/Layout/Bottom/DockCenter/DockPanel/DockRow/PassCol"]
 layout_mode = 2

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dsrkv6jtmqf5t"
-path="res://.godot/imported/level_badge_main.png-ebfaf05a95119c68d98479657390a889.ctex"
+uid="uid://dkwhdfhran5yb"
+path="res://.godot/imported/header_sign.png-c73ed18d0af538af4a3902de5558b8aa.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/theme/level_badge_main.png"
-dest_files=["res://.godot/imported/level_badge_main.png-ebfaf05a95119c68d98479657390a889.ctex"]
+source_file="res://assets/ui/kit/header_sign.png"
+dest_files=["res://.godot/imported/header_sign.png-c73ed18d0af538af4a3902de5558b8aa.ctex"]
 
 [params]
 

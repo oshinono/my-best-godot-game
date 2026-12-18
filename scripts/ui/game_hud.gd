@@ -80,6 +80,14 @@ func set_menu_notification(show_dot: bool) -> void:
 	(%Notif as Control).visible = show_dot
 
 
+## Раздельные индикаторы готовности на кнопках HUD: ежедневная, пропуск, кейсы, коты.
+func set_notifications(daily: bool, pass_ready: bool, cases_ready: bool, cats_ready: bool) -> void:
+	(%Notif as Control).visible = daily
+	(%PassNotif as Control).visible = pass_ready
+	(%CasesNotif as Control).visible = cases_ready
+	(%CatsNotif as Control).visible = cats_ready
+
+
 # ---------------------------------------------------------------- ЦЕЛИ ЭФФЕКТОВ
 ## Экранные точки, куда летят монеты/гемы (fx_layer.gd), и «пружины» на прилёт.
 func coin_target() -> Vector2:

@@ -92,17 +92,10 @@ var values := {
 	"iap_test_sku": "gems_small",
 	"iap_first_bonus_gems": 25,
 	# Что выдавать за покупку. once=true — только при первой покупке SKU.
-	# Гранты применяются в scripts/game.gd::_on_purchase_succeeded.
+	# Гранты применяются в scripts/monetization.gd::_on_purchase_succeeded.
 	"iap_grants": {
 		"gems_small": {"gems": 100},
 		"coins_small": {"coins": 1000},
-		"starter_pack": {
-			"gems": 300,
-			"coins": 5000,
-			"energy": 200,
-			"cat": "mocha",
-			"once": true,
-		},
 	},
 
 	# --- Вибрация (GDD §15, docs/platform.md, часть 3) ---
@@ -121,22 +114,11 @@ var values := {
 	"queue_perk_energy_free_chance": 0.2,
 }
 
-var _loaded := false
-
-
 func _ready() -> void:
 	_load()
 
 
 func _load() -> void:
-	# Локальный override из ресурса, если он есть.
-	var path := "res://resources/config_default.tres"
-	if ResourceLoader.exists(path):
-		var res := load(path)
-		if res != null and res.has_method("to_dict"):
-			values.merge(res.to_dict(), true)
-
-	_loaded = true
 	config_loaded.emit()
 
 	if not REMOTE_CONFIG_URL.is_empty():

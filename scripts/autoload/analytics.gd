@@ -61,7 +61,6 @@ const EVENTS: Dictionary = {
 	"interstitial_failed": "Interstitial ad: failed",
 	"purchase_succeeded": "Purchase: succeeded",
 	"purchase_failed": "Purchase: failed",
-	"purchases_restored": "Purchases: restored",
 	"technospike_action": "Tech spike: action",
 }
 

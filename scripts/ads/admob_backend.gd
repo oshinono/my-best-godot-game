@@ -104,6 +104,12 @@ func show_interstitial(on_shown: Callable, on_error: Callable) -> void:
 		return
 	var ad := _interstitial
 	_interstitial = null
+	var cleanup := func() -> void:
+		ad.full_screen_content_callback = FullScreenContentCallback.new()
+		ad.destroy()
+	ad.full_screen_content_callback.on_ad_dismissed_full_screen_content = cleanup
+	ad.full_screen_content_callback.on_ad_failed_to_show_full_screen_content = func(_error: AdError) -> void:
+		cleanup.call()
 	ad.show()
 	on_shown.call()
 

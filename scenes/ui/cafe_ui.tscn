@@ -1,8 +1,7 @@
 [gd_scene load_steps=3 format=3 uid="uid://bu1q2llbana55"]
 
 [ext_resource type="Texture2D" uid="uid://d26rlvp2d3kp2" path="res://assets/ui/theme/shop.png" id="1_kcipb"]
-
-[ext_resource type="Texture2D" path="res://assets/ui/theme/icon_coin.png" id="2_coin"]
+[ext_resource type="Texture2D" path="res://assets/ui/theme/icon_coin_main.png" id="2_coin"]
 
 [node name="CafeUI" type="Control"]
 z_index = 3000
@@ -35,43 +34,49 @@ layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 12
 
-[node name="TopBar" type="PanelContainer" parent="Layout/Safe/Main"]
+[node name="TopBarPad" type="MarginContainer" parent="Layout/Safe/Main"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 12
+
+[node name="TopBar" type="PanelContainer" parent="Layout/Safe/Main/TopBarPad"]
 layout_mode = 2
 mouse_filter = 2
 theme_type_variation = &"CafeTopBar"
 
-[node name="Top" type="HBoxContainer" parent="Layout/Safe/Main/TopBar"]
+[node name="Top" type="HBoxContainer" parent="Layout/Safe/Main/TopBarPad/TopBar"]
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 12
 
-[node name="Back" type="Button" parent="Layout/Safe/Main/TopBar/Top"]
+[node name="Back" type="Button" parent="Layout/Safe/Main/TopBarPad/TopBar/Top"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(68, 68)
+custom_minimum_size = Vector2(58, 60)
 layout_mode = 2
 size_flags_vertical = 4
-theme_type_variation = &"SquareButton"
-text = "←"
+theme_type_variation = &"BackButton"
 accessibility_name = "Назад"
 tooltip_text = "Назад"
 
-[node name="Hints" type="VBoxContainer" parent="Layout/Safe/Main/TopBar/Top"]
+[node name="Hints" type="VBoxContainer" parent="Layout/Safe/Main/TopBarPad/TopBar/Top"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
 mouse_filter = 2
 theme_override_constants/separation = 2
 
-[node name="MapHint" type="Label" parent="Layout/Safe/Main/TopBar/Top/Hints"]
+[node name="MapHint" type="Label" parent="Layout/Safe/Main/TopBarPad/TopBar/Top/Hints"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"BodyLabel"
+theme_type_variation = &"WoodLabel"
 horizontal_alignment = 1
 autowrap_mode = 3
 
-[node name="RightSpacer" type="Control" parent="Layout/Safe/Main/TopBar/Top"]
-custom_minimum_size = Vector2(68, 0)
+[node name="RightSpacer" type="Control" parent="Layout/Safe/Main/TopBarPad/TopBar/Top"]
+custom_minimum_size = Vector2(60, 0)
 layout_mode = 2
 mouse_filter = 2
 
@@ -86,7 +91,7 @@ mouse_filter = 2
 theme_override_constants/separation = 12
 
 [node name="Balance" type="Control" parent="Layout/Safe/Main/Actions"]
-custom_minimum_size = Vector2(132, 0)
+custom_minimum_size = Vector2(144, 0)
 layout_mode = 2
 mouse_filter = 2
 
@@ -104,7 +109,7 @@ theme_type_variation = &"CoinCounter"
 [node name="Row" type="HBoxContainer" parent="Layout/Safe/Main/Actions/Balance/CoinCounter"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 4
+theme_override_constants/separation = 6
 
 [node name="Icon" type="TextureRect" parent="Layout/Safe/Main/Actions/Balance/CoinCounter/Row"]
 custom_minimum_size = Vector2(28, 28)
@@ -119,7 +124,7 @@ stretch_mode = 5
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_type_variation = &"BodyLabel"
+theme_type_variation = &"WoodLabel"
 text = "0"
 horizontal_alignment = 1
 text_overrun_behavior = 3
@@ -137,31 +142,31 @@ theme_override_constants/separation = 12
 
 [node name="Remove" type="Button" parent="Layout/Safe/Main/Actions/ActionSlot/ActionRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(210, 80)
+custom_minimum_size = Vector2(204, 72)
 layout_mode = 2
 theme_type_variation = &"DangerButton"
 text = "В инвентарь"
 
 [node name="Shop" type="Button" parent="Layout/Safe/Main/Actions"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(124, 118)
+custom_minimum_size = Vector2(124, 114)
 layout_mode = 2
 size_flags_horizontal = 8
 size_flags_vertical = 8
 theme_type_variation = &"PrimaryButton"
 accessibility_name = "Магазин мебели"
 tooltip_text = "Магазин мебели"
+text = "Мебель"
 icon = ExtResource("1_kcipb")
 icon_alignment = 1
 vertical_icon_alignment = 0
 expand_icon = true
-text = "Мебель"
 
 [node name="Bar" type="PanelContainer" parent="Layout"]
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
-theme_type_variation = &"BottomBar"
+theme_type_variation = &"CafeShelf"
 
 [node name="BarSafe" type="MarginContainer" parent="Layout/Bar"]
 unique_name_in_owner = true
@@ -171,7 +176,7 @@ mouse_filter = 2
 [node name="BarBox" type="VBoxContainer" parent="Layout/Bar/BarSafe"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 8
 
 [node name="InventoryScroll" type="ScrollContainer" parent="Layout/Bar/BarSafe/BarBox"]
 unique_name_in_owner = true

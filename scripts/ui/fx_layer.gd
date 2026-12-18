@@ -164,8 +164,7 @@ func toast(message: String, kind := "info", icon: Texture2D = null) -> void:
 
 	var label := Label.new()
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.theme_type_variation = &"BodyLabel"
-	label.add_theme_color_override("font_color", Color("FFF8EE"))
+	label.theme_type_variation = &"ToastLabel"
 	label.text = tr(message)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	row.add_child(label)

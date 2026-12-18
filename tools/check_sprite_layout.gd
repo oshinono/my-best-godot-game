@@ -6,7 +6,7 @@ func _initialize() -> void:
 	card.size = Vector2(500, 144)
 	await process_frame
 	await process_frame
-	var portrait := card.get_node("Slot/Portrait") as Control
+	var portrait := card.get_node("%Portrait") as Control
 	assert(portrait.size.x >= 90.0)
 	assert(absf(portrait.get_global_rect().get_center().y - card.get_global_rect().get_center().y) < 12.0)
 	var cafe := load("res://scripts/ui/cafe_view.gd").new() as CanvasLayer

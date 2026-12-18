@@ -18,7 +18,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [master]
+    branches: [main]
     paths:
       - "ios/plugins/**"
 
@@ -123,7 +123,7 @@ jobs:
           flags = "env.Append(CPPDEFINES=['THREADS_ENABLED', 'APPLE_EMBEDDED_ENABLED'])"
           if flags not in text:
               text += "\n" + flags + "\n"
-          path.write_text(text.replace("version-min=12.0", "version-min=14.0"))
+          path.write_text(text.replace("version-min=12.0", "version-min=15.0"))
           PY
 
       - name: Подложить наш плагин в шаблон

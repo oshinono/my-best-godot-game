@@ -12,7 +12,7 @@ extends CanvasLayer
 ##     едет сам; над панелью инвентаря — убрать предмет в инвентарь);
 ##   два пальца — панорама + пинч-зум;
 ##   колесо мыши (десктоп) — зум вокруг курсора;
-##   тап по предмету — выбор (кнопки «Повернуть» / «В инвентарь»);
+##   тап по предмету — выбор (кнопка «В инвентарь»);
 ##   перетаскивание из нижней панели (или тап по чипу, потом по полу) —
 ##     поставить предмет. Расстановка свободная: куда угодно, где есть место.
 ##
@@ -297,8 +297,8 @@ func _build_floor() -> void:
 	_build_grid()
 	_draw_zone(canvas, DATA.AISLE, Color("b6a48cad"))
 	_draw_zone(canvas, DATA.REGISTER_ZONE, Color("d8ac6fb0"))
-	canvas.text(tr("Вход"), ISO.tile_center(DATA.ENTRANCE.x, DATA.ENTRANCE.y, 1, 1), 30, Color("5A3B22"))
-	canvas.text(tr("Касса"), ISO.tile_center(6, 3, 1, 1), 30, Color("5A3B22"))
+	canvas.text(tr("Вход"), ISO.tile_center(DATA.ENTRANCE.x, DATA.ENTRANCE.y, 1, 1), 30, Color("3E2414"))
+	canvas.text(tr("Касса"), ISO.tile_center(6, 3, 1, 1), 30, Color("3E2414"))
 	_build_walls()
 
 func _draw_zone(canvas: ISO_CANVAS, area: Rect2i, color: Color) -> void:
@@ -602,7 +602,7 @@ func _rebuild_bar() -> void:
 	var unplaced := Meta.unplaced_decor()
 	if unplaced.is_empty():
 		var empty_lbl := Label.new()
-		empty_lbl.theme_type_variation = &"HintLabel"
+		empty_lbl.theme_type_variation = &"WoodLabel"
 		empty_lbl.text = tr("Инвентарь пуст — новая мебель в магазине")
 		empty_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		empty_lbl.custom_minimum_size = Vector2(0, CHIP_SIZE.y)
@@ -731,19 +731,10 @@ func _rebuild_cats() -> void:
 	if _cat_bubble == null:
 		_cat_bubble = PanelContainer.new()
 		_cat_bubble.name = "CatThought"
-		var style := StyleBoxFlat.new()
-		style.bg_color = Color("fff7e9")
-		style.border_color = Color("bc8e65")
-		style.set_border_width_all(2)
-		style.set_corner_radius_all(12)
-		style.content_margin_left = 10.0
-		style.content_margin_right = 10.0
-		style.content_margin_top = 6.0
-		style.content_margin_bottom = 6.0
-		_cat_bubble.add_theme_stylebox_override("panel", style)
+		_cat_bubble.theme_type_variation = &"CatBubble"
 		_cat_bubble_label = Label.new()
-		_cat_bubble_label.add_theme_font_size_override("font_size", 18)
-		_cat_bubble_label.add_theme_color_override("font_color", Color("49352b"))
+		_cat_bubble_label.theme_type_variation = &"HintLabel"
+		_cat_bubble_label.add_theme_color_override("font_color", Color("3E2414"))
 		_cat_bubble_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_cat_bubble_label.custom_minimum_size.x = 150
 		_cat_bubble.add_child(_cat_bubble_label)
@@ -940,7 +931,7 @@ func _make_item(decor_id: String, item: Dictionary) -> Node2D:
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.add_theme_font_size_override("font_size", 18)
-	label.add_theme_color_override("font_color", Color("4A3A2E"))
+	label.add_theme_color_override("font_color", Color("3E2414"))
 	label.size = Vector2(150, 60)
 	label.position = Vector2(-75, -56)
 	label.pivot_offset = Vector2(75, 30)
@@ -1021,7 +1012,7 @@ func _refresh_marks() -> void:
 
 ## Подсказка сверху — всегда про то, что игрок может сделать прямо сейчас.
 func show_placement_error(reason: String) -> void:
-	_map_hint.text = reason
+	_map_hint.text = tr(reason) if not reason.is_empty() else ""
 	_map_hint.show()
 
 func _refresh_hint() -> void:
@@ -1030,9 +1021,9 @@ func _refresh_hint() -> void:
 	var text := ""
 	if not _drag_decor.is_empty() and _moved:
 		if _drag_to_inventory:
-			text = "Отпустите — предмет вернётся в инвентарь"
+			text = tr("Отпустите — предмет вернётся в инвентарь")
 		elif not _drag_over_world:
-			text = "Тяните на пол кофейни"
+			text = tr("Тяните на пол кофейни")
 		elif _drag_ok:
 			text = _drag_reason if not _drag_reason.is_empty() else tr("Отпустите, чтобы поставить")
 		else:
@@ -1042,9 +1033,9 @@ func _refresh_hint() -> void:
 	elif not _selected_decor.is_empty():
 		text = TranslationServer.translate("«%s»: тяните, чтобы передвинуть") % _decor_name(_selected_decor)
 	elif not Meta.unplaced_decor().is_empty():
-		text = "Тяните мебель из инвентаря на любое свободное место"
+		text = tr("Тяните мебель из инвентаря на любое свободное место")
 	elif Meta.placed_count() > 0:
-		text = "Нажмите на мебель, чтобы передвинуть или убрать"
+		text = tr("Нажмите на мебель, чтобы передвинуть или убрать")
 	else:
 		text = tr("Кофейня")
 	_map_hint.text = text
@@ -1463,7 +1454,10 @@ func _process(delta: float) -> void:
 		for walker in _cat_walkers:
 			if walker.id == _cat_bubble_owner and is_instance_valid(walker.node):
 				var head_offset: float = walker.node.texture.get_height() * walker.node.scale.y * _zoom * 0.5
-				_cat_bubble.position = _pan + walker.node.position * _zoom + Vector2(-_cat_bubble.size.x * 0.5, -head_offset - _cat_bubble.size.y - 8.0)
+				var pos: Vector2 = _pan + walker.node.position * _zoom + Vector2(-_cat_bubble.size.x * 0.5, -head_offset - _cat_bubble.size.y - 8.0)
+				# Удерживаем облачко в пределах экрана, чтобы не обрезалось у краёв.
+				var max_pos := (_viewport_size() - _cat_bubble.size - Vector2(8.0, 8.0)).max(Vector2(8.0, 8.0))
+				_cat_bubble.position = pos.clamp(Vector2(8.0, 8.0), max_pos)
 				break
 		if _cat_bubble_time <= 0.0:
 			_cat_bubble.visible = false

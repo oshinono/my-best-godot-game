@@ -46,6 +46,7 @@ func show_order(order: Dictionary, reward_coins: int, seconds_left: int,
 			rect.visible = false
 			rect.texture = null
 	(%Plus as Control).visible = reqs.size() >= 2
+	(%Card as Button).theme_type_variation = &"OrderReadySurface" if all_ready else &"OrderSurface"
 	(%ServeBtn as Control).visible = all_ready
 	(%ServeBtn as Button).text = "%s · +%d" % [tr("Подать!"), reward_coins]
 	(%InfoRow as Control).visible = not all_ready

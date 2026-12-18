@@ -340,7 +340,7 @@ static func _test_rewards(orders) -> bool:
 	orders._tick_patience(31.0)
 	if orders.order_at(0).is_empty() or orders.bonus_seconds_left(0) != 0:
 		return false
-	orders._tick_patience(95.0)
+	orders._tick_patience(300.0)
 	if not orders.order_at(0).is_empty():
 		return false
 	orders.load_orders([orders.make_order()])

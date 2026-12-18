@@ -14,7 +14,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0, 0, 0, 0.55)
+color = Color(0.16, 0.09, 0.05, 0.74)
 
 [node name="Safe" type="MarginContainer" parent="."]
 unique_name_in_owner = true
@@ -32,104 +32,112 @@ mouse_filter = 2
 
 [node name="Panel" type="PanelContainer" parent="Safe/Center"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(660, 0)
+custom_minimum_size = Vector2(580, 0)
 layout_mode = 2
 theme_type_variation = &"PopupFrame"
 
 [node name="Box" type="VBoxContainer" parent="Safe/Center/Panel"]
 layout_mode = 2
-theme_override_constants/separation = 16
+theme_override_constants/separation = 12
 
 [node name="Header" type="HBoxContainer" parent="Safe/Center/Panel/Box"]
 layout_mode = 2
-theme_override_constants/separation = 12
-
-[node name="Spacer" type="Control" parent="Safe/Center/Panel/Box/Header"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(56, 0)
-layout_mode = 2
-
-[node name="Title" type="Label" parent="Safe/Center/Panel/Box/Header"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_type_variation = &"TitleLabel"
-text = "Настройки"
-horizontal_alignment = 1
-autowrap_mode = 3
+theme_override_constants/separation = 10
 
 [node name="DevTools" type="Button" parent="Safe/Center/Panel/Box/Header"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(56, 56)
+custom_minimum_size = Vector2(56, 58)
 layout_mode = 2
 size_flags_vertical = 4
 theme_type_variation = &"SquareButton"
 text = "🔧"
 
-[node name="Scroll" type="ScrollContainer" parent="Safe/Center/Panel/Box"]
+[node name="Spacer" type="Control" parent="Safe/Center/Panel/Box/Header"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(54, 0)
+layout_mode = 2
+
+[node name="Signboard" type="PanelContainer" parent="Safe/Center/Panel/Box/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"Signboard"
+
+[node name="Title" type="Label" parent="Safe/Center/Panel/Box/Header/Signboard"]
+layout_mode = 2
+theme_type_variation = &"SignTitle"
+text = "Настройки"
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3
+
+[node name="Close" type="Button" parent="Safe/Center/Panel/Box/Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(56, 58)
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"CloseButton"
+accessibility_name = "Закрыть"
+
+[node name="Paper" type="PanelContainer" parent="Safe/Center/Panel/Box"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_type_variation = &"MenuPaper"
+
+[node name="Scroll" type="ScrollContainer" parent="Safe/Center/Panel/Box/Paper"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
 
-[node name="Body" type="VBoxContainer" parent="Safe/Center/Panel/Box/Scroll"]
+[node name="Body" type="VBoxContainer" parent="Safe/Center/Panel/Box/Paper/Scroll"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 14
+theme_override_constants/separation = 12
 
-[node name="PrefsCard" type="PanelContainer" parent="Safe/Center/Panel/Box/Scroll/Body"]
+[node name="LanguageCard" type="PanelContainer" parent="Safe/Center/Panel/Box/Paper/Scroll/Body"]
 layout_mode = 2
-theme_type_variation = &"BottomBar"
+theme_type_variation = &"CafeCard"
 
-[node name="Prefs" type="VBoxContainer" parent="Safe/Center/Panel/Box/Scroll/Body/PrefsCard"]
+[node name="LanguageRow" type="HBoxContainer" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/LanguageCard"]
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="LanguageRow" type="HBoxContainer" parent="Safe/Center/Panel/Box/Scroll/Body/PrefsCard/Prefs"]
-layout_mode = 2
-theme_override_constants/separation = 12
-
-[node name="LanguageLabel" type="Label" parent="Safe/Center/Panel/Box/Scroll/Body/PrefsCard/Prefs/LanguageRow"]
+[node name="LanguageLabel" type="Label" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/LanguageCard/LanguageRow"]
 layout_mode = 2
 size_flags_vertical = 4
-theme_type_variation = &"BodyLabel"
+theme_type_variation = &"HeaderLabel"
+theme_override_font_sizes/font_size = 21
 text = "Язык"
 
-[node name="Language" type="OptionButton" parent="Safe/Center/Panel/Box/Scroll/Body/PrefsCard/Prefs/LanguageRow"]
+[node name="Language" type="OptionButton" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/LanguageCard/LanguageRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 68)
+custom_minimum_size = Vector2(0, 58)
 layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"SecondaryButton"
 alignment = 1
 
-[node name="Sound" type="Button" parent="Safe/Center/Panel/Box/Scroll/Body/PrefsCard/Prefs"]
+[node name="Sound" type="Button" parent="Safe/Center/Panel/Box/Paper/Scroll/Body"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 68)
+custom_minimum_size = Vector2(0, 62)
 layout_mode = 2
 theme_type_variation = &"SecondaryButton"
+toggle_mode = true
 text = "Звук"
-toggle_mode = true
 
-[node name="Vibration" type="Button" parent="Safe/Center/Panel/Box/Scroll/Body/PrefsCard/Prefs"]
+[node name="Vibration" type="Button" parent="Safe/Center/Panel/Box/Paper/Scroll/Body"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 68)
+custom_minimum_size = Vector2(0, 62)
 layout_mode = 2
-theme_type_variation = &"SecondaryButton"
+theme_type_variation = &"SuccessButton"
+toggle_mode = true
 text = "Вибрация: Вкл"
-toggle_mode = true
 
-[node name="Tour" type="Button" parent="Safe/Center/Panel/Box/Scroll/Body"]
+[node name="Tour" type="Button" parent="Safe/Center/Panel/Box/Paper/Scroll/Body"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 68)
+custom_minimum_size = Vector2(0, 62)
 layout_mode = 2
-theme_type_variation = &"SecondaryButton"
-text = "Повторить обучение"
-
-[node name="Close" type="Button" parent="Safe/Center/Panel/Box"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(260, 76)
-layout_mode = 2
-size_flags_horizontal = 4
 theme_type_variation = &"PrimaryButton"
-text = "Закрыть"
+text = "Повторить обучение"

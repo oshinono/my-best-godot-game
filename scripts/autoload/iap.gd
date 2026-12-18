@@ -96,10 +96,6 @@ func restore() -> void:
 	purchases_restored.emit(PackedStringArray(owned.keys()))
 
 
-func is_owned(sku: String) -> bool:
-	return owned.get(sku, false)
-
-
 # --- Android -----------------------------------------------------------------
 
 func _setup_android(billing: Object) -> void:

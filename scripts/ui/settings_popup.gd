@@ -1,6 +1,7 @@
 extends "res://scripts/ui/popup_base.gd"
 
-## Настройки: язык, звук, вибрация, повтор обучения и вход в меню разработчика (🔧, только в dev-режиме).
+## Настройки: язык, вибрация (шалфейный/кремовый переключатель), повтор обучения
+## и вход в меню разработчика (🔧, только в dev-режиме).
 
 signal dev_tools_requested
 signal tour_requested
@@ -33,27 +34,29 @@ func _ready() -> void:
 	vibration.button_pressed = Haptics.enabled
 	vibration.toggled.connect(func(pressed: bool) -> void:
 		Haptics.set_enabled(pressed)
-		_refresh_labels()
-	)
+		_refresh_labels())
 
 	%Tour.pressed.connect(tour_requested.emit)
 	var dev_btn := %DevTools as Button
-	dev_btn.visible = Config.is_dev_mode()
-	(%Spacer as Control).visible = dev_btn.visible
 	dev_btn.pressed.connect(func() -> void:
 		if Config.is_dev_mode():
 			dev_tools_requested.emit())
 	(%Close as Button).pressed.connect(close)
+	_sync_dev_button()
 	_refresh_labels()
 
 
 func open() -> void:
 	if is_node_ready():
-		var dev := Config.is_dev_mode()
-		(%DevTools as Button).visible = dev
-		(%Spacer as Control).visible = dev
+		_sync_dev_button()
 		_refresh_labels()
 	super()
+
+
+func _sync_dev_button() -> void:
+	var dev := Config.is_dev_mode()
+	(%DevTools as Button).visible = dev
+	(%Spacer as Control).visible = not dev
 
 
 func _notification(what: int) -> void:
@@ -80,8 +83,12 @@ func _current_locale_index() -> int:
 
 func _refresh_labels() -> void:
 	(%Language as OptionButton).select(_current_locale_index())
-	(%Sound as Button).text = _toggle_text("Звук", (%Sound as Button).button_pressed)
-	(%Vibration as Button).text = _toggle_text("Вибрация", Haptics.enabled)
+	var sound := %Sound as Button
+	sound.text = _toggle_text("Звук", sound.button_pressed)
+	var vib := %Vibration as Button
+	vib.set_pressed_no_signal(Haptics.enabled)
+	vib.text = _toggle_text("Вибрация", Haptics.enabled)
+	vib.theme_type_variation = &"SuccessButton" if Haptics.enabled else &"SecondaryButton"
 
 
 func _toggle_text(label_text: String, value: bool) -> String:

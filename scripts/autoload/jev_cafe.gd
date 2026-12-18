@@ -20,17 +20,17 @@ func _ready() -> void:
 	_http.request_completed.connect(_on_completed)
 
 func decide(cat_id: String, cat_tile: Vector2i, objects: Array, places: Array, personality: String, history: Array) -> void:
-	print("[JevCafe] request cat=%s tile=%s objects=%d" % [cat_id, cat_tile, objects.size()])
+	if OS.is_debug_build(): print("[JevCafe] request cat=%s tile=%s objects=%d" % [cat_id, cat_tile, objects.size()])
 	if _busy or places.is_empty():
-		print("[JevCafe] skipped busy=%s places=%d" % [_busy, places.size()])
+		if OS.is_debug_build(): print("[JevCafe] skipped busy=%s places=%d" % [_busy, places.size()])
 		return
 	var fallback_place: Dictionary = places.pick_random()
 	var fallback_tile := Vector2i(fallback_place.tile.x, fallback_place.tile.y)
-	var fallback := String(FALLBACK.pick_random())
+	var fallback := tr(String(FALLBACK.pick_random()))
 	var base_url := String(ProjectSettings.get_setting("jev/base_url", "")).strip_edges().trim_suffix("/")
 	if base_url.is_empty():
-		print("[JevCafe] unavailable: jev/base_url empty; local fallback")
-		decision_ready.emit(cat_id, "wander", fallback_tile, "", "Гуляет по кафе", fallback)
+		if OS.is_debug_build(): print("[JevCafe] unavailable: jev/base_url empty; local fallback")
+		decision_ready.emit(cat_id, "wander", fallback_tile, "", tr("Гуляет по кафе"), fallback)
 		return
 	_pending_cat = cat_id
 	_pending_fallback = fallback
@@ -56,11 +56,11 @@ func decide(cat_id: String, cat_tile: Vector2i, objects: Array, places: Array, p
 	}
 	var error := _http.request(base_url + "/v1/systemone", headers, HTTPClient.METHOD_POST, JSON.stringify(payload))
 	if error != OK:
-		print("[JevCafe] request start failed error=%s" % error)
+		if OS.is_debug_build(): print("[JevCafe] request start failed error=%s" % error)
 		_finish_fallback()
 
 func _on_completed(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
-	print("[JevCafe] response transport=%s http=%d body=%s" % [result, code, body.get_string_from_utf8().left(500)])
+	if OS.is_debug_build(): print("[JevCafe] response transport=%s http=%d body=%s" % [result, code, body.get_string_from_utf8().left(500)])
 	if result == HTTPRequest.RESULT_SUCCESS and code >= 200 and code < 300:
 		var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
 		if parsed is Dictionary:
@@ -100,12 +100,12 @@ func _finish_decision(data: Dictionary) -> void:
 	_complete(action, target, object_id, reason, line if not line.is_empty() else _pending_fallback)
 
 func _finish_fallback() -> void:
-	print("[JevCafe] unavailable/error; use local fallback")
+	if OS.is_debug_build(): print("[JevCafe] unavailable/error; use local fallback")
 	_complete("wander", _pending_target, "", "Пошёл гулять", _pending_fallback)
 
 func _complete(action: String, target: Vector2i, object_id: String, reason: String, line: String) -> void:
 	var cat_id := _pending_cat
-	print("[JevCafe] decision cat=%s action=%s target=%s line=%s" % [cat_id, action, target, line])
+	if OS.is_debug_build(): print("[JevCafe] decision cat=%s action=%s target=%s line=%s" % [cat_id, action, target, line])
 	_busy = false
 	_pending_cat = ""
 	_pending_fallback = ""

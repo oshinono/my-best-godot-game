@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dmayhkc3xqxol"
-path="res://.godot/imported/barista_slot.png-df8f8458734c296a7b5d9c2e7cf2a9fd.ctex"
+uid="uid://ejjt46abe12h"
+path="res://.godot/imported/badge_level.png-eb390174dfd182484c2dc5f56f11fee6.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/theme/barista_slot.png"
-dest_files=["res://.godot/imported/barista_slot.png-df8f8458734c296a7b5d9c2e7cf2a9fd.ctex"]
+source_file="res://assets/ui/kit/badge_level.png"
+dest_files=["res://.godot/imported/badge_level.png-eb390174dfd182484c2dc5f56f11fee6.ctex"]
 
 [params]
 

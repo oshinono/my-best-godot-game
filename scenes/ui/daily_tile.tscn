@@ -2,59 +2,54 @@
 
 [ext_resource type="Script" path="res://scripts/ui/daily_tile.gd" id="1_r"]
 
-[node name="DailyTile" type="VBoxContainer"]
+[node name="DailyTile" type="PanelContainer"]
+custom_minimum_size = Vector2(126, 152)
+size_flags_horizontal = 3
+theme_type_variation = &"CafeCard"
 script = ExtResource("1_r")
-theme_override_constants/separation = 2
 
-[node name="Caption" type="Label" parent="."]
+[node name="Box" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="HeaderPill" type="PanelContainer" parent="Box"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"CreamPill"
+
+[node name="Caption" type="Label" parent="Box/HeaderPill"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"HintLabel"
+theme_override_font_sizes/font_size = 16
 horizontal_alignment = 1
 
-[node name="Card" type="Panel" parent="."]
+[node name="Card" type="PanelContainer" parent="Box"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(126, 137)
+custom_minimum_size = Vector2(68, 68)
 layout_mode = 2
-theme_type_variation = &"RewardSurface"
+size_flags_horizontal = 4
+theme_type_variation = &"ItemSlot"
 
-[node name="Icon" type="TextureRect" parent="Card"]
+[node name="Icon" type="TextureRect" parent="Box/Card"]
 unique_name_in_owner = true
-layout_mode = 1
-anchor_left = 0.22
-anchor_top = 0.16
-anchor_right = 0.76
-anchor_bottom = 0.58
-grow_horizontal = 2
-grow_vertical = 2
+layout_mode = 2
 expand_mode = 1
 stretch_mode = 5
 
-[node name="Glyph" type="Label" parent="Card"]
+[node name="Glyph" type="Label" parent="Box/Card"]
 unique_name_in_owner = true
 visible = false
-layout_mode = 1
-anchor_left = 0.22
-anchor_top = 0.16
-anchor_right = 0.76
-anchor_bottom = 0.58
-grow_horizontal = 2
-grow_vertical = 2
-theme_type_variation = &"TitleLabel"
+layout_mode = 2
+theme_type_variation = &"HeaderLabel"
 text = "?"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="Value" type="Label" parent="Card"]
+[node name="Value" type="Label" parent="Box"]
 unique_name_in_owner = true
-layout_mode = 1
-anchor_left = 0.13
-anchor_top = 0.66
-anchor_right = 0.87
-anchor_bottom = 0.91
-grow_horizontal = 2
-grow_vertical = 2
-theme_type_variation = &"BodyLabel"
-theme_override_font_sizes/font_size = 18
+layout_mode = 2
+theme_type_variation = &"HeaderLabel"
+theme_override_font_sizes/font_size = 20
 horizontal_alignment = 1
-vertical_alignment = 1

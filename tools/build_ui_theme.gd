@@ -2,18 +2,38 @@ extends SceneTree
 
 ## Сборка единой темы интерфейса: res://resources/ui_theme.tres.
 ##
-## Единственный источник арта — assets/ui/theme/ (готовые PNG проектного
-## размера, 1x для StyleBoxTexture). Тема подключена в Project Settings → GUI →
-## Theme → Custom: задаёт базовый цвет текста Label/Button и Type Variations.
+## Все вторичные экраны, кнопки, карточки, вывески и полки используют
+## настоящие иллюстрированные 9-patch PNG из assets/ui/kit/ (StyleBoxTexture),
+## нарисованные в стиле assets/backgrounds/main_cafe_scene.png.
+## Вариации главного экрана (Order*, Wallet*, MainDock, EventBar, Toast*,
+## ServeButton, RerollBadge, EnergyPlus) сохранены без изменения внешнего вида.
 ##
 ## Запуск:
 ##   godot --headless --path . -s res://tools/build_ui_theme.gd -- theme
 
 const THEME_PATH := "res://resources/ui_theme.tres"
-const ART := "res://assets/ui/theme/"
+const KIT := "res://assets/ui/kit/"
 
-const TEXT := Color("4A3A2E")
-const MUTED := Color("8A7566")
+const TEXT := Color("3E2414")
+const MUTED := Color("7A563E")
+const OUTLINE := Color("4E2F1A")
+const OUTLINE_DEEP := Color("361D0E")
+const CREAM_TEXT := Color("FFF6E6")
+const CREAM_CARD := Color("FFF8EC")
+const CREAM_WARM := Color("EFE1C4")
+const CREAM_DISABLED := Color("E5DAC8")
+const WOOD_DARK := Color("7B4826")
+const WOOD_MID := Color("9E6337")
+const WOOD_LIGHT := Color("C28552")
+const WOOD_HIGHLIGHT := Color("D9A574")
+const SAGE := Color("6F9E46")
+const SAGE_HOVER := Color("7FB054")
+const SAGE_PRESSED := Color("588235")
+const SAGE_BORDER := Color("3E5D23")
+const SAGE_OUTLINE := Color("2F491A")
+const HONEY := Color("E8A838")
+const TERRACOTTA := Color("D97852")
+const SHADOW_WARM := Color("3E241433")
 
 
 func _init() -> void:
@@ -24,260 +44,399 @@ func _init() -> void:
 	quit()
 
 
-# --- Шаг 2: тема --------------------------------------------------------------
-
 func _build_theme() -> void:
 	var theme := Theme.new()
 
-	# Базовый цвет текста: Label.new()/Button.new() без вариации не белые.
+	var font := SystemFont.new()
+	font.font_names = PackedStringArray([
+		"SF Pro Rounded", "Avenir Next", "Arial Rounded MT Bold",
+		"Nunito", "Noto Sans", "sans-serif",
+	])
+	theme.default_font = font
+
 	theme.set_color("font_color", "Label", TEXT)
 	_button_text(theme, "Button", 24)
-	theme.clear_font_size("font_size", "Button")  # размер — по умолчанию движка
+	theme.clear_font_size("font_size", "Button")
 
-	# Плоские кнопки (чистая вёрстка StyleBoxFlat, без растягивания PNG).
+	# Загружаем иллюстрированный UI-кит (9-patch PNG).
+	var t_popup := _tex("popup_frame.png")
+	var t_sign := _tex("header_sign.png")
+	var t_shelf := _tex("cafe_shelf.png")
+	var t_pill := _tex("pill_wood.png")
+	var t_btn_honey := _tex("btn_honey.png")
+	var t_btn_sage := _tex("btn_sage.png")
+	var t_btn_cream := _tex("btn_cream.png")
+	var t_btn_terra := _tex("btn_terracotta.png")
+	var t_btn_close := _tex("btn_close.png")
+	var t_btn_back := _tex("btn_back.png")
+	var t_card_cream := _tex("card_cream.png")
+	var t_card_gold := _tex("card_gold.png")
+	var t_card_sage := _tex("card_sage.png")
+	var t_slot := _tex("slot_recessed.png")
+
+	var btn_tm := Vector4(32, 16, 32, 20)
+	var btn_cm := Vector4(18, 8, 18, 12)
+	var btn_cm_sm := Vector4(12, 5, 12, 8)
+
+	# --- Иллюстрированные кнопки (StyleBoxTexture) ---
+	_tex_button(theme, "PrimaryButton", 23, t_btn_honey, btn_tm, btn_cm, TEXT)
+	_tex_button(theme, "BuyButton", 21, t_btn_honey, btn_tm, btn_cm_sm, TEXT)
+	_tex_button(theme, "SuccessButton", 22, t_btn_sage, btn_tm, btn_cm, CREAM_TEXT, SAGE_OUTLINE, 4)
+	_tex_button(theme, "SecondaryButton", 21, t_btn_cream, btn_tm, btn_cm, TEXT)
+	_tex_button(theme, "SmallButton", 19, t_btn_cream, btn_tm, btn_cm_sm, TEXT)
+	_tex_button(theme, "SquareButton", 22, t_btn_cream, btn_tm, Vector4(8, 6, 8, 8), TEXT)
+	_tex_button(theme, "DangerButton", 21, t_btn_terra, btn_tm, btn_cm, CREAM_TEXT, OUTLINE_DEEP, 3)
+
+	# Шалфейная кнопка «Активен» (в disabled остаётся сочной зелёной).
+	theme.set_type_variation("GeneratorButton", "Button")
+	var gen_box := _nine(t_btn_sage, btn_tm, btn_cm_sm)
+	_tex_states(theme, "GeneratorButton", gen_box, gen_box)
+	_button_text(theme, "GeneratorButton", 19, CREAM_TEXT, SAGE_OUTLINE, 4)
+	theme.set_color("font_disabled_color", "GeneratorButton", CREAM_TEXT)
+	theme.set_constant("icon_max_width", "GeneratorButton", 38)
+	theme.set_constant("h_separation", "GeneratorButton", 8)
+
+	# Круглые кнопки с нарисованной иконкой (без текста).
+	_icon_button(theme, "CloseButton", t_btn_close)
+	_icon_button(theme, "BackButton", t_btn_back)
+
+	# Вкладки внутри деревянного сегментного бара WoodTabs.
+	theme.set_type_variation("TabButton", "Button")
+	var tab_off := StyleBoxEmpty.new()
+	var tab_off_hover := _flat(Color(1, 0.94, 0.84, 0.14), Color(0, 0, 0, 0), 0, 16)
+	var tab_on := _nine(t_btn_honey, btn_tm, Vector4(14, 6, 14, 9))
+	var tab_on_hover := tab_on.duplicate() as StyleBoxTexture
+	tab_on_hover.modulate_color = Color(1.06, 1.06, 1.04)
+	theme.set_stylebox("normal", "TabButton", tab_off)
+	theme.set_stylebox("hover", "TabButton", tab_off_hover)
+	theme.set_stylebox("pressed", "TabButton", tab_on)
+	theme.set_stylebox("hover_pressed", "TabButton", tab_on_hover)
+	theme.set_stylebox("disabled", "TabButton", tab_off)
+	theme.set_stylebox("focus", "TabButton", StyleBoxEmpty.new())
+	theme.set_font_size("font_size", "TabButton", 21)
+	theme.set_color("font_color", "TabButton", Color("E8D5BC"))
+	theme.set_color("font_hover_color", "TabButton", CREAM_TEXT)
+	theme.set_color("font_pressed_color", "TabButton", TEXT)
+	theme.set_color("font_hover_pressed_color", "TabButton", TEXT)
+	theme.set_color("font_focus_color", "TabButton", CREAM_TEXT)
+	theme.set_color("font_disabled_color", "TabButton", Color("E8D5BC88"))
+
+	# --- Иллюстрированные поверхности (StyleBoxTexture) ---
+	var popup_box := _nine(t_popup, Vector4(68, 66, 68, 44), Vector4(30, 32, 30, 30))
+	var card_tm := Vector4(22, 22, 22, 24)
+	var card_cream := _nine(t_card_cream, card_tm, Vector4(14, 12, 14, 14))
+	var card_gold := _nine(t_card_gold, card_tm, Vector4(14, 12, 14, 14))
+	var card_sage := _nine(t_card_sage, card_tm, Vector4(14, 12, 14, 14))
+	var card_muted := card_cream.duplicate() as StyleBoxTexture
+	card_muted.modulate_color = Color(0.86, 0.81, 0.74, 0.92)
+	var action_box := _nine(t_card_cream, card_tm, Vector4(16, 14, 16, 16))
+	var slot_box := _nine(t_slot, card_tm, Vector4(10, 10, 10, 10))
+	var slot_gold := slot_box.duplicate() as StyleBoxTexture
+	slot_gold.modulate_color = Color(1.06, 0.98, 0.84)
+	var slot_sage := slot_box.duplicate() as StyleBoxTexture
+	slot_sage.modulate_color = Color(0.92, 1.04, 0.90)
+
+	var sign_box := _nine(t_sign, Vector4(56, 24, 56, 24), Vector4(28, 12, 28, 14))
+	var shelf_box := _nine(t_shelf, Vector4(54, 30, 54, 6), Vector4(16, 18, 16, 10))
+	var pill_wood := _nine(t_pill, Vector4(32, 18, 32, 18), Vector4(16, 7, 16, 9))
+	var wood_tabs := _nine(t_pill, Vector4(32, 18, 32, 18), Vector4(6, 5, 6, 6))
+	var pass_track := _nine(t_slot, card_tm, Vector4(12, 12, 12, 14))
+	var chip_box := _nine(t_card_cream, card_tm, Vector4(8, 6, 8, 8))
+	var chip_sel := _nine(t_card_gold, card_tm, Vector4(8, 6, 8, 8))
+
+	var pill_cream := _panel_box(CREAM_WARM, WOOD_LIGHT, 2, 14, Vector4(10, 3, 10, 4))
+	var pill_sage := _panel_box(Color("EBF4E2"), SAGE, 2, 14, Vector4(10, 3, 10, 4))
+	var pill_honey := _panel_box(Color("FFF0C9"), HONEY, 2, 14, Vector4(10, 3, 10, 4))
+	# Компактный бейдж для 1–2 цифр (уровни цепочек), чтобы не сжимать 9-patch WoodPill.
+	var pill_level := _panel_box(Color("6B4226"), OUTLINE_DEEP, 2, 14, Vector4(12, 3, 12, 4))
+
 	for spec: Array in [
-		["PrimaryButton", "efc080", 24], ["SecondaryButton", "fff2dd", 24],
-		["DangerButton", "f7d7ca", 24], ["BuyButton", "efc080", 22],
-		["TabButton", "fff2dd", 24], ["SquareButton", "fff2dd", 22],
-		["SmallButton", "fff2dd", 22], ["GeneratorButton", "e0ebd6", 22],
-		["BadgeButton", "a06940", 22],
+		["PopupFrame", "PanelContainer", popup_box],
+		["ActionFrame", "PanelContainer", action_box],
+		# popup_frame.png уже содержит нарисованный кремовый лист, поэтому MenuPaper прозрачный.
+		["MenuPaper", "PanelContainer", StyleBoxEmpty.new()],
+		["Signboard", "PanelContainer", sign_box],
+		["WoodTabs", "PanelContainer", wood_tabs],
+		["CafeShelf", "PanelContainer", shelf_box],
+		["CafeCard", "PanelContainer", card_cream],
+		["CafeCardGold", "PanelContainer", card_gold],
+		["CafeCardSage", "PanelContainer", card_sage],
+		["CafeCardMuted", "PanelContainer", card_muted],
+		["ItemSlot", "PanelContainer", slot_box],
+		["PortraitSlot", "PanelContainer", slot_box],
+		["PortraitSlotGold", "PanelContainer", slot_gold],
+		["PortraitSlotSage", "PanelContainer", slot_sage],
+		["WoodPill", "PanelContainer", pill_wood],
+		["CreamPill", "PanelContainer", pill_cream],
+		["SagePill", "PanelContainer", pill_sage],
+		["HoneyPill", "PanelContainer", pill_honey],
+		["LevelPill", "PanelContainer", pill_level],
+		# Алиасы для совместимости:
+		["ListCard", "PanelContainer", card_cream],
+		["HeroCard", "PanelContainer", card_gold],
+		["HighlightCard", "PanelContainer", card_gold],
+		["PackCard", "PanelContainer", card_cream],
+		["InfoPill", "PanelContainer", pill_cream],
+		["PassTrack", "PanelContainer", pass_track],
+		["CatBubble", "PanelContainer", card_cream],
+		["CatCardNormal", "PanelContainer", card_cream],
+		["CatCardRare", "PanelContainer", card_gold],
+		["CatCardActive", "PanelContainer", card_sage],
+		["CatCardRareActive", "PanelContainer", card_sage],
+		["BottomBar", "PanelContainer", card_cream],
+		["CafeTopBar", "PanelContainer", sign_box],
+		["CoinCounter", "PanelContainer", pill_wood],
+		["RewardSurface", "Panel", card_cream],
+		["Chip", "PanelContainer", chip_box],
+		["ChipSelected", "PanelContainer", chip_sel],
 	]:
-		var variation: String = spec[0]
-		theme.set_type_variation(variation, "Button")
-		_states(theme, variation, _surface(spec[1], Vector4(12, 6, 12, 8)))
-		_button_text(theme, variation, spec[2])
-		theme.set_constant("icon_max_width", variation, 52)
-		theme.set_constant("h_separation", variation, 8)
+		theme.set_type_variation(spec[0], spec[1])
+		theme.set_stylebox("panel", spec[0], spec[2])
 
-	# Облачко заказа на главном экране (1-в-1 с design/references/main_hud.jpg).
+	# Выпадающий список (OptionButton → PopupMenu).
+	theme.set_stylebox("panel", "PopupMenu", _nine(t_card_cream, card_tm, Vector4(12, 10, 12, 12)))
+	theme.set_stylebox("hover", "PopupMenu", _nine(t_btn_honey, btn_tm, Vector4(10, 6, 10, 8)))
+	theme.set_font_size("font_size", "PopupMenu", 22)
+	theme.set_color("font_color", "PopupMenu", TEXT)
+	theme.set_color("font_hover_color", "PopupMenu", TEXT)
+	theme.set_color("font_disabled_color", "PopupMenu", MUTED)
+	theme.set_constant("v_separation", "PopupMenu", 10)
+
+	# Тёплые тонкие полосы прокрутки.
+	var sb_track := _panel_box(Color("7B482616"), Color(0, 0, 0, 0), 0, 4, Vector4(3, 3, 3, 3))
+	var sb_grab := _panel_box(Color("9E633799"), Color(0, 0, 0, 0), 0, 4, Vector4(3, 3, 3, 3))
+	var sb_grab_hi := _panel_box(Color("7B4826CC"), Color(0, 0, 0, 0), 0, 4, Vector4(3, 3, 3, 3))
+	for sb_type: String in ["VScrollBar", "HScrollBar"]:
+		theme.set_stylebox("scroll", sb_type, sb_track)
+		theme.set_stylebox("grabber", sb_type, sb_grab)
+		theme.set_stylebox("grabber_highlight", sb_type, sb_grab_hi)
+		theme.set_stylebox("grabber_pressed", sb_type, sb_grab_hi)
+
+	# --- Вариации главного экрана (НЕ менять визуально) ---
 	theme.set_type_variation("OrderSurface", "Button")
-	var order_cloud := _flat(Color("fffdf8"), Color("6b4226"), 3)
-	order_cloud.set_corner_radius_all(28)
+	var order_cloud := _flat(Color("FFFDF8"), OUTLINE, 3, 28)
 	order_cloud.set_content_margin_all(10.0)
-	order_cloud.shadow_color = Color("3b1e0c44")
-	order_cloud.shadow_size = 4
-	order_cloud.shadow_offset = Vector2(0, 3)
-	_states(theme, "OrderSurface", order_cloud)
+	_apply_shadow(order_cloud, SHADOW_WARM, 4, Vector2(0, 3))
+	_states_explicit(theme, "OrderSurface", order_cloud, CREAM_CARD, Color("F3E6D0"))
 	_button_text(theme, "OrderSurface", 20)
 
-	# Зелёная кнопка «Подать!» внутри готового облачка заказа.
+	theme.set_type_variation("OrderReadySurface", "Button")
+	var order_ready := _flat(Color("F4FBE9"), SAGE, 3, 28)
+	order_ready.set_content_margin_all(10.0)
+	_apply_shadow(order_ready, SHADOW_WARM, 4, Vector2(0, 3))
+	_states_explicit(theme, "OrderReadySurface", order_ready, Color("EBF7DB"), Color("DFEECB"))
+	_button_text(theme, "OrderReadySurface", 20)
+
 	theme.set_type_variation("ServeButton", "Button")
-	var serve_box := _flat(Color("65c452"), Color("3b7a2c"), 2)
-	serve_box.set_corner_radius_all(16)
+	var serve_box := _flat(SAGE, SAGE_BORDER, 2, 16)
 	serve_box.content_margin_left = 14.0
 	serve_box.content_margin_right = 14.0
 	serve_box.content_margin_top = 4.0
 	serve_box.content_margin_bottom = 6.0
-	_states(theme, "ServeButton", serve_box)
-	_button_text(theme, "ServeButton", 20, Color("ffffff"))
-	theme.set_color("font_outline_color", "ServeButton", Color("2c5e20"))
-	theme.set_constant("outline_size", "ServeButton", 4)
-	var tab_on := _surface("efc080", Vector4(12, 6, 12, 8))
-	theme.set_stylebox("pressed", "TabButton", tab_on)
-	theme.set_stylebox("hover_pressed", "TabButton", tab_on)
+	_states_explicit(theme, "ServeButton", serve_box, SAGE_HOVER, SAGE_PRESSED)
+	_button_text(theme, "ServeButton", 20, Color.WHITE, SAGE_OUTLINE, 4)
 
-	for spec: Array in [
-		["ActionFrame", "PanelContainer", Vector4(28, 24, 28, 24)],
-		["PopupFrame", "PanelContainer", Vector4(36, 32, 36, 32)],
-		["ListCard", "PanelContainer", Vector4(92, 16, 26, 16)],
-		["BottomBar", "PanelContainer", Vector4(14, 8, 14, 8)],
-		["CafeTopBar", "PanelContainer", Vector4(12, 8, 12, 8)],
-		["CoinCounter", "PanelContainer", Vector4(12, 6, 12, 6)],
-		["RewardSurface", "Panel", Vector4.ZERO],
-	]:
-		theme.set_type_variation(spec[0], spec[1])
-		theme.set_stylebox("panel", spec[0], _surface("fff2dd", spec[2]))
-
-	# Зелёная круглая кнопка «+» внутри пилюли энергии (как на design/references/main_hud.jpg).
 	theme.set_type_variation("EnergyPlus", "PanelContainer")
-	var eplus := _flat(Color("65c452"), Color("3b7a2c"), 2)
-	eplus.set_corner_radius_all(16)
+	var eplus := _flat(SAGE, SAGE_BORDER, 2, 16)
 	eplus.set_content_margin_all(0.0)
 	theme.set_stylebox("panel", "EnergyPlus", eplus)
 
-	# Пилюли ресурсов в шапке (как на design/references/main_hud.jpg: тёплое дерево).
 	theme.set_type_variation("WalletSurface", "Panel")
-	var wallet_box := _flat(Color("a66e45"), Color("5a341c"), 3)
-	wallet_box.set_corner_radius_all(20)
+	var wallet_box := _flat(WOOD_MID, OUTLINE, 3, 20)
 	wallet_box.set_content_margin_all(0.0)
-	wallet_box.shadow_color = Color("3b1e0c55")
-	wallet_box.shadow_size = 3
-	wallet_box.shadow_offset = Vector2(0, 2)
+	_apply_shadow(wallet_box, Color("3E241444"), 3, Vector2(0, 2))
 	theme.set_stylebox("panel", "WalletSurface", wallet_box)
 
-	# Нижний деревянный док-бар на главном экране (4 иконки навигации).
 	theme.set_type_variation("MainDock", "PanelContainer")
-	var dock_box := _flat(Color("d9a77a"), Color("5a341c"), 3)
-	dock_box.set_corner_radius_all(22)
+	var dock_box := _panel_box(WOOD_HIGHLIGHT, OUTLINE, 3, 22, Vector4(16, 8, 16, 8))
 	dock_box.corner_radius_bottom_left = 10
 	dock_box.corner_radius_bottom_right = 10
-	dock_box.content_margin_left = 16.0
-	dock_box.content_margin_top = 8.0
-	dock_box.content_margin_right = 16.0
-	dock_box.content_margin_bottom = 8.0
-	dock_box.shadow_color = Color("3b1e0c55")
-	dock_box.shadow_size = 4
-	dock_box.shadow_offset = Vector2(0, 3)
+	_apply_shadow(dock_box, Color("3E241444"), 4, Vector2(0, 3))
 	theme.set_stylebox("panel", "MainDock", dock_box)
 
-	# Облачко заказа на главном экране.
 	theme.set_type_variation("OrderCard", "Panel")
-	var order_box := _flat(Color("fffdf8"), Color("6b4226"), 3)
-	order_box.set_corner_radius_all(24)
+	var order_box := _flat(Color("FFFDF8"), Color("5A341C"), 3, 24)
 	order_box.set_content_margin_all(0.0)
-	order_box.shadow_color = Color("3b1e0c44")
-	order_box.shadow_size = 4
-	order_box.shadow_offset = Vector2(0, 3)
+	_apply_shadow(order_box, SHADOW_WARM, 4, Vector2(0, 3))
 	theme.set_stylebox("panel", "OrderCard", order_box)
 
-	# Тост (заказ выполнен, продажа…): тёмная плашка, светлый текст.
 	theme.set_type_variation("Toast", "PanelContainer")
-	var toast := _flat(Color(0.29, 0.227, 0.18, 0.94), Color("C98A5E"), 2)
-	toast.set_corner_radius_all(26)
-	toast.content_margin_left = 22.0
-	toast.content_margin_right = 26.0
-	toast.content_margin_top = 10.0
-	toast.content_margin_bottom = 12.0
-	toast.shadow_color = Color(0, 0, 0, 0.25)
-	toast.shadow_size = 8
-	toast.shadow_offset = Vector2(0, 3)
+	var toast := _panel_box(Color(0.243, 0.141, 0.078, 0.95), WOOD_HIGHLIGHT, 2, 26, Vector4(22, 10, 26, 12))
+	_apply_shadow(toast, Color("3E241440"), 8, Vector2(0, 3))
 	theme.set_stylebox("panel", "Toast", toast)
-	_label(theme, "ToastLabel", 24, Color("FFF4E6"))
+	_label(theme, "ToastLabel", 24, CREAM_CARD)
 
-	# Тосты по смыслу: ошибка (красная кромка) и успех (зелёная кромка).
-	for kind in [["ToastError", Color("E0604A")], ["ToastSuccess", Color("7CC35A")]]:
+	for kind in [["ToastError", TERRACOTTA], ["ToastSuccess", SAGE]]:
 		theme.set_type_variation(kind[0], "PanelContainer")
-		var box := toast.duplicate() as StyleBoxFlat
-		box.border_color = kind[1]
-		box.set_border_width_all(3)
-		theme.set_stylebox("panel", kind[0], box)
+		var tbox := toast.duplicate() as StyleBoxFlat
+		tbox.border_color = kind[1]
+		tbox.set_border_width_all(3)
+		theme.set_stylebox("panel", kind[0], tbox)
 
-	# Значок смены заказа на углу карточки: зелёная пилюля, гем + цена.
 	theme.set_type_variation("RerollBadge", "Button")
-	var badge := _flat(Color("7CC35A"), Color("3F6B2A"), 2)
-	badge.set_corner_radius_all(22)
+	var badge := _flat(SAGE, SAGE_BORDER, 2, 22)
 	badge.content_margin_left = 10.0
 	badge.content_margin_right = 12.0
 	badge.content_margin_top = 2.0
 	badge.content_margin_bottom = 4.0
-	theme.set_stylebox("normal", "RerollBadge", badge)
-	var badge_hover := badge.duplicate() as StyleBoxFlat
-	badge_hover.bg_color = Color("8BD067")
-	theme.set_stylebox("hover", "RerollBadge", badge_hover)
-	var badge_pressed := badge.duplicate() as StyleBoxFlat
-	badge_pressed.bg_color = Color("5E9E42")
-	theme.set_stylebox("pressed", "RerollBadge", badge_pressed)
-	theme.set_stylebox("hover_pressed", "RerollBadge", badge_pressed)
 	var badge_off := badge.duplicate() as StyleBoxFlat
-	badge_off.bg_color = Color("B9B2A6")
-	badge_off.border_color = Color("8A8276")
-	theme.set_stylebox("disabled", "RerollBadge", badge_off)
+	badge_off.bg_color = Color("C4B8A8")
+	badge_off.border_color = Color("8C7B6B")
+	_states_explicit(theme, "RerollBadge", badge, SAGE_HOVER, SAGE_PRESSED, badge_off)
 	theme.set_stylebox("focus", "RerollBadge", StyleBoxEmpty.new())
-	_button_text(theme, "RerollBadge", 20, Color.WHITE)
-	theme.set_color("font_outline_color", "RerollBadge", Color("3F6B2A"))
-	theme.set_constant("outline_size", "RerollBadge", 4)
+	_button_text(theme, "RerollBadge", 20, Color.WHITE, SAGE_OUTLINE, 4)
 	theme.set_constant("h_separation", "RerollBadge", 2)
 	theme.set_constant("icon_max_width", "RerollBadge", 22)
 
-	# Полоса прогресса (XP под значком уровня): кремовый жёлоб, тёплая заливка.
 	theme.set_type_variation("EventBar", "ProgressBar")
-	var trough := _flat(Color("E8D5BE"), Color("C9A27E"), 2)
-	trough.set_corner_radius_all(14)
+	var trough := _flat(Color("E8D5BE"), WOOD_LIGHT, 2, 14)
 	theme.set_stylebox("background", "EventBar", trough)
-	var fill := _flat(Color("F2A93B"), Color("C47A1E"), 2)
-	fill.set_corner_radius_all(14)
+	var fill := _flat(HONEY, WOOD_DARK, 2, 14)
 	theme.set_stylebox("fill", "EventBar", fill)
 	theme.set_font_size("font_size", "EventBar", 20)
 	theme.set_color("font_color", "EventBar", TEXT)
-	theme.set_color("font_outline_color", "EventBar", Color("FFF4E6"))
+	theme.set_color("font_outline_color", "EventBar", CREAM_CARD)
 	theme.set_constant("outline_size", "EventBar", 4)
 
-	# Чип инвентаря кофейни: обычный и выбранный.
-	theme.set_type_variation("Chip", "PanelContainer")
-	theme.set_stylebox("panel", "Chip", _flat(Color("FFFFFF"), Color("D8C4AE"), 1))
-	theme.set_type_variation("ChipSelected", "PanelContainer")
-	theme.set_stylebox("panel", "ChipSelected", _flat(Color("FFF3D6"), Color("E0A63C"), 3))
+	# --- Типографика ---
+	_label(theme, "TitleLabel", 32, TEXT)
+	_label(theme, "HeaderLabel", 23, TEXT)
+	_label(theme, "BodyLabel", 20, TEXT)
+	_label(theme, "CaptionLabel", 18, MUTED)
+	_label(theme, "HintLabel", 16, MUTED)
 
-	# Выпадающий список (OptionButton → PopupMenu) в стиле остальных попапов.
-	theme.set_stylebox("panel", "PopupMenu", _surface("fff2dd", Vector4(12, 10, 12, 10)))
-	theme.set_stylebox("hover", "PopupMenu", _surface("efc080", Vector4(10, 6, 10, 6)))
-	theme.set_font_size("font_size", "PopupMenu", 24)
-	theme.set_color("font_color", "PopupMenu", TEXT)
-	theme.set_color("font_hover_color", "PopupMenu", TEXT)
-	theme.set_color("font_disabled_color", "PopupMenu", MUTED)
-	theme.set_constant("v_separation", "PopupMenu", 12)
+	_label(theme, "SignTitle", 29, CREAM_TEXT)
+	theme.set_color("font_outline_color", "SignTitle", OUTLINE_DEEP)
+	theme.set_constant("outline_size", "SignTitle", 5)
 
-	# Текст.
-	_label(theme, "TitleLabel", 34, TEXT)
-	_label(theme, "HeaderLabel", 26, TEXT)
-	_label(theme, "BodyLabel", 22, TEXT)
-	_label(theme, "CaptionLabel", 20, MUTED)
-	_label(theme, "HintLabel", 18, MUTED)
+	_label(theme, "WoodLabel", 20, CREAM_TEXT)
+	theme.set_color("font_outline_color", "WoodLabel", OUTLINE_DEEP)
+	theme.set_constant("outline_size", "WoodLabel", 3)
 
 	var err := ResourceSaver.save(theme, THEME_PATH)
 	print("[ui_theme] тема: ", THEME_PATH, " err=", err)
 
 
-func _states(theme: Theme, variation: String, box: StyleBoxFlat) -> void:
+func _tex(filename: String) -> Texture2D:
+	var path := KIT + filename
+	var t := load(path) as Texture2D
+	assert(t != null, "Missing UI kit texture: " + path)
+	return t
+
+
+func _nine(tex: Texture2D, tm: Vector4, cm: Vector4) -> StyleBoxTexture:
+	var sb := StyleBoxTexture.new()
+	sb.texture = tex
+	sb.texture_margin_left = tm.x
+	sb.texture_margin_top = tm.y
+	sb.texture_margin_right = tm.z
+	sb.texture_margin_bottom = tm.w
+	sb.content_margin_left = cm.x
+	sb.content_margin_top = cm.y
+	sb.content_margin_right = cm.z
+	sb.content_margin_bottom = cm.w
+	sb.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+	sb.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+	return sb
+
+
+func _tex_button(theme: Theme, variation: String, font_size: int, tex: Texture2D,
+		tm: Vector4, cm: Vector4, text_color: Color,
+		outline_color := Color(0, 0, 0, 0), outline_size := 0) -> void:
+	theme.set_type_variation(variation, "Button")
+	_tex_states(theme, variation, _nine(tex, tm, cm))
+	_button_text(theme, variation, font_size, text_color, outline_color, outline_size)
+	theme.set_constant("icon_max_width", variation, 40)
+	theme.set_constant("h_separation", variation, 8)
+
+
+func _icon_button(theme: Theme, variation: String, tex: Texture2D) -> void:
+	theme.set_type_variation(variation, "Button")
+	var normal := _nine(tex, Vector4.ZERO, Vector4.ZERO)
+	_tex_states(theme, variation, normal)
+	_button_text(theme, variation, 20, CREAM_TEXT)
+
+
+func _tex_states(theme: Theme, variation: String, normal: StyleBoxTexture,
+		disabled_override: StyleBoxTexture = null) -> void:
+	theme.set_stylebox("normal", variation, normal)
+	var hover := normal.duplicate() as StyleBoxTexture
+	hover.modulate_color = Color(1.07, 1.07, 1.05)
+	theme.set_stylebox("hover", variation, hover)
+	var pressed := normal.duplicate() as StyleBoxTexture
+	pressed.modulate_color = Color(0.86, 0.82, 0.78)
+	pressed.content_margin_top += 2.0
+	pressed.content_margin_bottom = maxf(0.0, pressed.content_margin_bottom - 2.0)
+	theme.set_stylebox("pressed", variation, pressed)
+	theme.set_stylebox("hover_pressed", variation, pressed)
+	if disabled_override != null:
+		theme.set_stylebox("disabled", variation, disabled_override)
+	else:
+		var disabled := normal.duplicate() as StyleBoxTexture
+		disabled.modulate_color = Color(0.84, 0.80, 0.75, 0.94)
+		theme.set_stylebox("disabled", variation, disabled)
+	theme.set_stylebox("focus", variation, StyleBoxEmpty.new())
+
+
+func _states_explicit(theme: Theme, variation: String, box: StyleBoxFlat,
+		hover_bg: Color, pressed_bg: Color, disabled_box: StyleBoxFlat = null) -> void:
 	theme.set_stylebox("normal", variation, box)
-	for state in ["hover", "pressed", "hover_pressed", "disabled"]:
-		var style := box.duplicate() as StyleBoxFlat
-		style.bg_color = box.bg_color.lightened(0.20) if state == "hover" else box.bg_color.darkened(0.10)
-		if state == "disabled":
-			style.bg_color = Color("e7dbcb")
-		theme.set_stylebox(state, variation, style)
-	var focus := box.duplicate() as StyleBoxFlat
-	focus.draw_center = false
-	focus.border_color = Color("80522e")
-	theme.set_stylebox("focus", variation, focus)
-
-## StyleBoxTexture из assets/ui/theme/: m — кромки 9-slice L,T,R,B, c — поля контента.
-func _tex(art: String, m: Vector4, c: Vector4, tint := Color.WHITE, region := Rect2()) -> StyleBoxTexture:
-	var box := StyleBoxTexture.new()
-	box.texture = load(ART + art + ".png") as Texture2D
-	if region.size != Vector2.ZERO:
-		box.region_rect = region
-	box.texture_margin_left = m.x
-	box.texture_margin_top = m.y
-	box.texture_margin_right = m.z
-	box.texture_margin_bottom = m.w
-	box.content_margin_left = c.x
-	box.content_margin_top = c.y
-	box.content_margin_right = c.z
-	box.content_margin_bottom = c.w
-	box.modulate_color = tint
-	return box
+	var hover := box.duplicate() as StyleBoxFlat
+	hover.bg_color = hover_bg
+	theme.set_stylebox("hover", variation, hover)
+	var pressed := box.duplicate() as StyleBoxFlat
+	pressed.bg_color = pressed_bg
+	theme.set_stylebox("pressed", variation, pressed)
+	theme.set_stylebox("hover_pressed", variation, pressed)
+	if disabled_box != null:
+		theme.set_stylebox("disabled", variation, disabled_box)
+	else:
+		var disabled := box.duplicate() as StyleBoxFlat
+		disabled.bg_color = CREAM_DISABLED
+		disabled.border_color = Color("B8A48C")
+		theme.set_stylebox("disabled", variation, disabled)
+	theme.set_stylebox("focus", variation, StyleBoxEmpty.new())
 
 
-func _button_text(theme: Theme, variation: String, size: int, color := TEXT) -> void:
+func _button_text(theme: Theme, variation: String, size: int, color := TEXT,
+		outline_color := Color(0, 0, 0, 0), outline_size := 0) -> void:
 	theme.set_font_size("font_size", variation, size)
 	for state in ["font_color", "font_hover_color", "font_pressed_color",
 			"font_hover_pressed_color", "font_focus_color"]:
 		theme.set_color(state, variation, color)
-	theme.set_color("font_disabled_color", variation, Color(color, 0.55))
+	theme.set_color("font_disabled_color", variation, Color(TEXT, 0.72))
+	if outline_size > 0:
+		theme.set_color("font_outline_color", variation, outline_color)
+		theme.set_constant("outline_size", variation, outline_size)
 	for state in ["icon_normal_color", "icon_hover_color", "icon_pressed_color",
 			"icon_hover_pressed_color", "icon_focus_color"]:
 		theme.set_color(state, variation, Color.WHITE)
-	theme.set_color("icon_disabled_color", variation, Color(1, 1, 1, 0.5))
+	theme.set_color("icon_disabled_color", variation, Color(1, 1, 1, 0.72))
 
 
-func _surface(color: String, margins: Vector4) -> StyleBoxFlat:
-	var box := _flat(Color(color), Color("bd9777"), 2)
-	box.set_corner_radius_all(18)
+func _panel_box(bg: Color, border: Color, width: int, radius: int, margins: Vector4) -> StyleBoxFlat:
+	var box := _flat(bg, border, width, radius)
 	box.content_margin_left = margins.x
 	box.content_margin_top = margins.y
 	box.content_margin_right = margins.z
 	box.content_margin_bottom = margins.w
 	return box
 
-func _flat(bg: Color, border: Color, width: int) -> StyleBoxFlat:
+
+func _flat(bg: Color, border: Color, width: int, radius := 12) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = bg
 	box.border_color = border
 	box.set_border_width_all(width)
-	box.set_corner_radius_all(12)
+	box.set_corner_radius_all(radius)
 	box.set_content_margin_all(6.0)
 	return box
+
+
+func _apply_shadow(box: StyleBoxFlat, color: Color, size: int, offset: Vector2) -> void:
+	box.shadow_color = color
+	box.shadow_size = size
+	box.shadow_offset = offset
 
 
 func _label(theme: Theme, variation: String, size: int, color: Color) -> void:

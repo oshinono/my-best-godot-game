@@ -67,8 +67,8 @@ func xp_grant_changes(amount: int) -> Dictionary:
 
 func sync_grant() -> void:
 	var previous := level
-	level = int(SaveManager.get_value("cafe_level"))
-	xp = int(SaveManager.get_value("xp"))
+	level = clampi(int(SaveManager.get_value("cafe_level", 1)), 1, _max_level)
+	xp = maxi(0, int(SaveManager.get_value("xp", 0)))
 	xp_changed.emit(xp, xp_next())
 	if level != previous:
 		level_changed.emit(level, previous)
@@ -105,29 +105,6 @@ func generator_unlock_level(chain: StringName) -> int:
 
 func is_generator_unlocked(chain: StringName) -> bool:
 	return level >= generator_unlock_level(chain)
-
-
-## Текст следующей разблокировки для статуса при level up (или пусто).
-func unlock_note(previous_level: int) -> String:
-	var notes := PackedStringArray()
-	for chain in Chains.all_chains():
-		var need := generator_unlock_level(chain)
-		if need > previous_level and need <= level:
-			notes.append(TranslationServer.translate("генератор «%s»") % Chains.title(chain))
-	if order_slots() > _slots_at(previous_level):
-		notes.append(tr("слот заказа"))
-	if notes.is_empty():
-		return ""
-	return tr("Открыто: ") + ", ".join(notes)
-
-
-func _slots_at(for_level: int) -> int:
-	var slots := _cfg_int("order_slots_start", 2)
-	if for_level >= _cfg_int("order_slots_level3", 6):
-		slots += 1
-	if for_level >= _cfg_int("order_slots_level4", 12):
-		slots += 1
-	return slots
 
 
 func reset() -> void:

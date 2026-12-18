@@ -11,7 +11,7 @@ signal sell_pressed
 signal chain_pressed
 signal closed
 
-const COIN_ICON := preload("res://assets/ui/theme/icon_coin.png")
+const COIN_ICON := preload("res://assets/ui/theme/icon_coin_main.png")
 const GEM_ICON := preload("res://assets/ui/theme/icon_gem_main.png")
 
 const SAFE := preload("res://scripts/ui/safe_area.gd")
@@ -77,7 +77,7 @@ func _on_sell_clicked() -> void:
 func _show(title: String, hint: String, anchor: Rect2) -> void:
 	(%Title as Label).text = title
 	var hint_label := %Hint as Label
-	hint_label.text = hint
+	hint_label.text = tr(hint) if not hint.is_empty() else ""
 	hint_label.visible = not hint.is_empty()
 	_anchor = anchor
 	_scroll.scroll_vertical = 0

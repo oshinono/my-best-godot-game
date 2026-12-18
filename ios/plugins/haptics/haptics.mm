@@ -18,33 +18,47 @@ void GodotHaptics::_bind_methods() {
 	BIND_ENUM_CONSTANT(STRENGTH_RIGID);
 }
 
-void GodotHaptics::prepare() {
-	if (selection_generator == nil) {
-		selection_generator = [UISelectionFeedbackGenerator new];
+static void run_on_main(dispatch_block_t block) {
+	if ([NSThread isMainThread]) {
+		block();
+	} else {
+		dispatch_async(dispatch_get_main_queue(), block);
 	}
-	[selection_generator prepare];
+}
+
+void GodotHaptics::prepare() {
+	run_on_main(^{
+		if (selection_generator == nil) {
+			selection_generator = [UISelectionFeedbackGenerator new];
+		}
+		[selection_generator prepare];
+	});
 }
 
 void GodotHaptics::selection() {
-	if (selection_generator == nil) {
-		selection_generator = [UISelectionFeedbackGenerator new];
-	}
-	[selection_generator selectionChanged];
-	// Готовим следующий тик заранее, иначе он запаздывает в быстрой серии.
-	[selection_generator prepare];
+	run_on_main(^{
+		if (selection_generator == nil) {
+			selection_generator = [UISelectionFeedbackGenerator new];
+		}
+		[selection_generator selectionChanged];
+		// Готовим следующий тик заранее, иначе он запаздывает в быстрой серии.
+		[selection_generator prepare];
+	});
 }
 
 void GodotHaptics::impact(int strength) {
 	if (strength < STRENGTH_LIGHT || strength > STRENGTH_RIGID) {
 		strength = STRENGTH_MEDIUM;
 	}
-	UIImpactFeedbackGenerator *generator =
-			[[UIImpactFeedbackGenerator alloc] initWithStyle:(UIImpactFeedbackStyle)strength];
-	[generator impactOccurred];
+	UIImpactFeedbackStyle style = (UIImpactFeedbackStyle)strength;
+	run_on_main(^{
+		UIImpactFeedbackGenerator *generator = [[UIImpactFeedbackGenerator alloc] initWithStyle:style];
+		[generator impactOccurred];
+	});
 }
 
 GodotHaptics::GodotHaptics() {
-	prepare();
+	// Не трогаем UIKit в haptics_init(): конструктор может вызваться до старта UIApplication / не на main thread.
 }
 
 GodotHaptics::~GodotHaptics() {

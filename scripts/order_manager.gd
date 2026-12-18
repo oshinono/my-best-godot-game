@@ -106,12 +106,6 @@ func take_free_energy() -> bool:
 		return false
 	return randf() < _cfg_float("queue_perk_energy_free_chance", 0.2)
 
-func customers_served() -> int:
-	return int(SaveManager.get_value("customers_served_total", 0))
-
-func customers_lost() -> int:
-	return int(SaveManager.get_value("customers_lost_total", 0))
-
 func _restore_barista() -> void:
 	var saved := String(SaveManager.get_value("active_barista", ""))
 	var eligible := barista_cats()
@@ -154,7 +148,11 @@ func _order_seconds() -> float:
 	return _cfg_float("order_speed_window_sec", 30.0)
 
 func _order_timeout_seconds() -> float:
-	return maxf(_order_seconds(), _cfg_float("queue_patience_sec", 120.0))
+	var base := maxf(_order_seconds(), _cfg_float("queue_patience_sec", 120.0))
+	base += Meta.guest_patience_bonus()
+	if barista_perk() == "patience_plus_30":
+		base *= 1.3
+	return base
 
 func _bump(key: String) -> void:
 	SaveManager.set_value(key, int(SaveManager.get_value(key, 0)) + 1)
