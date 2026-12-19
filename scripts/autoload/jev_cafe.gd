@@ -11,6 +11,7 @@ signal cat_decision_ready(decision: Dictionary)
 signal decor_reaction_ready(reaction: Dictionary)
 signal pet_reaction_ready(reaction: Dictionary)
 signal cafe_vibe_ready(vibe: Dictionary)
+signal cat_dialogue_ready(dialogue: Dictionary)
 
 const DIALOGUE := preload("res://scripts/data/jev_dialogue.gd")
 const CAFE_DATA := preload("res://scripts/data/meta.gd")
@@ -70,6 +71,15 @@ const VIBE_CRITERIA := {
 	"sweet_haven": "Tempting bakery cafe filled with dessert displays and ovens",
 	"garden_oasis": "Lush botanical cat cafe full of plants, flowers, or fountain",
 	"grand_bistro": "Luxurious fully decorated dream cafe with balanced zones",
+}
+
+const DIALOGUE_TOPIC_CRITERIA := {
+	"coffee_aroma": "Chatting warmly about fresh espresso aroma and happy coffee bar guests",
+	"pastries": "Playfully craving warm croissants and sweet pastries from the kitchen",
+	"cozy_spot": "Admiring how cozy the cafe feels and picking a warm napping spot together",
+	"guests_gossip": "Happily sharing stories about smiling guests and ear scratches",
+	"playful_chase": "Teasing each other to chase sunbeams and race to the best sofa",
+	"cafe_plans": "Inspecting the cafe together as a proud team dreaming of more guests",
 }
 
 const MOOD_SCALE := ["bored", "calm", "content", "happy", "blissful"]
@@ -160,6 +170,19 @@ func request_cafe_vibe(context: Dictionary) -> void:
 		"key": "vibe",
 		"context": context.duplicate(true),
 		"priority": false,
+	}
+	_enqueue(job)
+
+
+## Многоходовый диалог между двумя встретившимися котами.
+func request_cat_dialogue(cat_a: String, cat_b: String, context: Dictionary) -> void:
+	var job := {
+		"kind": "cat_dialogue",
+		"key": "dialogue:" + cat_a + ":" + cat_b,
+		"cat_a": cat_a,
+		"cat_b": cat_b,
+		"context": context.duplicate(true),
+		"priority": true,
 	}
 	_enqueue(job)
 
@@ -296,6 +319,8 @@ func _build_payload(job: Dictionary) -> Dictionary:
 			return _build_pet_reaction_payload(job)
 		"cafe_vibe":
 			return _build_cafe_vibe_payload(job)
+		"cat_dialogue":
+			return _build_cat_dialogue_payload(job)
 	return {}
 
 
@@ -454,6 +479,37 @@ func _build_cafe_vibe_payload(job: Dictionary) -> Dictionary:
 	}
 
 
+func _build_cat_dialogue_payload(job: Dictionary) -> Dictionary:
+	var cat_a := String(job.get("cat_a", ""))
+	var cat_b := String(job.get("cat_b", ""))
+	var ctx: Dictionary = job.get("context", {})
+	var mood_a := float(ctx.get("mood_a", 2.2))
+	var mood_b := float(ctx.get("mood_b", 2.2))
+	var recent_topics: Array = ctx.get("recent_topics", [])
+	var topic_criteria := DIALOGUE_TOPIC_CRITERIA.duplicate()
+	if recent_topics.size() < topic_criteria.size():
+		for rt in recent_topics:
+			topic_criteria.erase(String(rt))
+
+	var state := "Two cats just met in the cafe to chat. Initiator: %s (mood %.1f/4). Partner: %s (mood %.1f/4). Cafe vibe: %s (cozy %.1f/4). Choose the most natural conversation topic for these two." % [
+		DIALOGUE.cat_profile_en(cat_a),
+		mood_a,
+		DIALOGUE.cat_profile_en(cat_b),
+		mood_b,
+		String(_last_vibe.get("vibe_tag", "quiet_morning")),
+		float(_last_vibe.get("cozy_score", 1.5)),
+	]
+
+	return {
+		"model": _model,
+		"state": state,
+		"questions": {
+			"topic": {"type": "choice", "criteria": topic_criteria},
+			"chemistry": {"type": "score", "criteria": AFFECTION_SCALE},
+		},
+	}
+
+
 # --- Разбор ответов Jev ---------------------------------------------------
 
 func _handle_answers(job: Dictionary, answers: Dictionary) -> void:
@@ -468,6 +524,8 @@ func _handle_answers(job: Dictionary, answers: Dictionary) -> void:
 			_finish_pet_reaction(job, ctx, answers)
 		"cafe_vibe":
 			_finish_cafe_vibe(answers)
+		"cat_dialogue":
+			_finish_cat_dialogue(job, ctx, answers)
 
 
 func _finish_cat_decision(job: Dictionary, ctx: Dictionary, answers: Dictionary) -> void:
@@ -594,6 +652,29 @@ func _finish_cafe_vibe(answers: Dictionary) -> void:
 	cafe_vibe_ready.emit(_last_vibe.duplicate(true))
 
 
+func _finish_cat_dialogue(job: Dictionary, ctx: Dictionary, answers: Dictionary) -> void:
+	var cat_a := String(job.get("cat_a", ""))
+	var cat_b := String(job.get("cat_b", ""))
+	var recent_topics: Array = ctx.get("recent_topics", [])
+	var avoid := String(recent_topics.back()) if not recent_topics.is_empty() else ""
+	var topic := _pick_varied_choice(answers.get("topic", {}), avoid, "cozy_spot")
+	var chemistry := clampf(_extract_score(answers.get("chemistry", {}), 3.0), 0.5, 4.0)
+	var turns := DIALOGUE.build_dialogue_turns(
+		topic, _localized_cat_name(cat_a), _localized_cat_name(cat_b)
+	)
+	var out := {
+		"cat_a": cat_a,
+		"cat_b": cat_b,
+		"topic": topic,
+		"chemistry": chemistry,
+		"turns": turns,
+		"source": "jev",
+	}
+	if OS.is_debug_build():
+		print("[JevCafe] dialogue(jev) %s<->%s topic=%s chem=%.2f" % [cat_a, cat_b, topic, chemistry])
+	cat_dialogue_ready.emit(out)
+
+
 # --- Локальный эвристический мозг (оффлайн / CI / фолбэк) -----------------
 
 func _emit_local_fallback(job: Dictionary) -> void:
@@ -608,6 +689,8 @@ func _emit_local_fallback(job: Dictionary) -> void:
 			_local_pet_reaction(String(job.get("cat_id", "")), ctx)
 		"cafe_vibe":
 			_local_cafe_vibe(ctx)
+		"cat_dialogue":
+			_local_cat_dialogue(String(job.get("cat_a", "")), String(job.get("cat_b", "")), ctx)
 
 
 func _local_cat_decision(cat_id: String, ctx: Dictionary) -> void:
@@ -756,6 +839,30 @@ func _local_cafe_vibe(ctx: Dictionary) -> void:
 		"source": "local",
 	}
 	cafe_vibe_ready.emit(_last_vibe.duplicate(true))
+
+
+func _local_cat_dialogue(cat_a: String, cat_b: String, ctx: Dictionary) -> void:
+	var recent_topics: Array = ctx.get("recent_topics", [])
+	var pool: Array[String] = []
+	for key in DIALOGUE_TOPIC_CRITERIA:
+		var s := String(key)
+		if not recent_topics.has(s):
+			pool.append(s)
+	if pool.is_empty():
+		for key in DIALOGUE_TOPIC_CRITERIA:
+			pool.append(String(key))
+	var topic := pool[randi() % pool.size()]
+	var turns := DIALOGUE.build_dialogue_turns(
+		topic, _localized_cat_name(cat_a), _localized_cat_name(cat_b)
+	)
+	cat_dialogue_ready.emit({
+		"cat_a": cat_a,
+		"cat_b": cat_b,
+		"topic": topic,
+		"chemistry": randf_range(2.6, 3.8),
+		"turns": turns,
+		"source": "local",
+	})
 
 
 # --- Утилиты разбора System One -------------------------------------------

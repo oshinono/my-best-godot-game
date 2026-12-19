@@ -176,6 +176,9 @@ var _cat_bubble_label: Label
 var _cat_bubble_owner := ""
 var _cat_bubble_time := 0.0
 var _cat_bubble_tween: Tween
+var _active_dialogue: Dictionary = {}
+var _recent_dialogue_topics: Array[String] = []
+var _dialogue_cooldown := 0.0
 var _tapped_cat := ""
 var _vibe_button: Button
 var _vibe_cooldown := 0.0
@@ -733,6 +736,8 @@ func _bar_rect() -> Rect2:
 # --- Предметы -------------------------------------------------------------
 
 func _rebuild_cats() -> void:
+	_active_dialogue.clear()
+	_dialogue_cooldown = 0.0
 	for walker in _cat_walkers:
 		if is_instance_valid(walker.node):
 			walker.node.queue_free()
@@ -802,6 +807,7 @@ func _rebuild_cats() -> void:
 			"fx_timer": 0.6,
 			"anim_phase": randf() * TAU,
 			"hop_timer": 0.0,
+			"social_partner": "",
 		})
 
 	if not JevCafe.cat_decision_ready.is_connected(_on_cat_decision):
@@ -812,6 +818,8 @@ func _rebuild_cats() -> void:
 		JevCafe.pet_reaction_ready.connect(_on_pet_reaction)
 	if not JevCafe.cafe_vibe_ready.is_connected(_on_cafe_vibe):
 		JevCafe.cafe_vibe_ready.connect(_on_cafe_vibe)
+	if not JevCafe.cat_dialogue_ready.is_connected(_on_cat_dialogue):
+		JevCafe.cat_dialogue_ready.connect(_on_cat_dialogue)
 
 	if _cat_bubble == null:
 		_cat_bubble = PanelContainer.new()
@@ -933,6 +941,150 @@ func _find_walker(cat_id: String) -> Dictionary:
 	return {}
 
 
+func _rest_duration(activity: String) -> float:
+	var min_sec := float(Config.get_value("jev_rest_min_sec"))
+	var max_sec := float(Config.get_value("jev_rest_max_sec"))
+	var dur := randf_range(min_sec, max_sec)
+	if activity == "nap":
+		dur *= float(Config.get_value("jev_nap_rest_mult"))
+	return dur
+
+
+func _is_in_dialogue(cat_id: String) -> bool:
+	if _active_dialogue.is_empty():
+		return false
+	return String(_active_dialogue.get("cat_a", "")) == cat_id or String(_active_dialogue.get("cat_b", "")) == cat_id
+
+
+func _face_each_other(a: Dictionary, b: Dictionary) -> void:
+	if not is_instance_valid(a.get("node")) or not is_instance_valid(b.get("node")):
+		return
+	var dx := (b.node as Node2D).position.x - (a.node as Node2D).position.x
+	if absf(dx) > 1.0:
+		(a.sprite as Sprite2D).flip_h = dx < 0.0
+		(b.sprite as Sprite2D).flip_h = dx > 0.0
+
+
+func _end_dialogue(completed: bool) -> void:
+	if _active_dialogue.is_empty():
+		return
+	if completed:
+		var wa := _find_walker(String(_active_dialogue.get("cat_a", "")))
+		var wb := _find_walker(String(_active_dialogue.get("cat_b", "")))
+		var chem := float(_active_dialogue.get("chemistry", 3.0))
+		for w in [wa, wb]:
+			if not w.is_empty() and is_instance_valid(w.get("node")):
+				w.mood = clampf(maxf(float(w.mood), chem), 0.5, 4.0)
+				w.hop_timer = 0.32
+				_spawn_cat_fx(w.node as Node2D, "♥", Color("E85D75"), 2)
+		_dialogue_cooldown = float(Config.get_value("jev_dialogue_cooldown_sec"))
+	_active_dialogue.clear()
+
+
+func _try_start_cat_dialogue(initiator: Dictionary, partner_id: String) -> bool:
+	initiator.social_partner = ""
+	if partner_id.is_empty() or not _active_dialogue.is_empty() or _dialogue_cooldown > 0.0:
+		return false
+	var partner := _find_walker(partner_id)
+	if partner.is_empty() or not is_instance_valid(partner.get("node")):
+		return false
+	var dist := (initiator.tile as Vector2).distance_to(partner.tile as Vector2)
+	if dist > 2.6:
+		return false
+
+	# Останавливаем собеседника на месте и поворачиваем котов друг к другу.
+	(partner.path as Array).clear()
+	partner.step_t = 1.0
+	partner.social_partner = ""
+	initiator.activity = "socialize"
+	partner.activity = "socialize"
+	var hold_sec := float(Config.get_value("jev_dialogue_turn_sec")) * 4.5 + 4.0
+	initiator.rest = maxf(float(initiator.rest), hold_sec)
+	partner.rest = maxf(float(partner.rest), hold_sec)
+	initiator.wait = 0.0
+	partner.wait = 0.0
+	_face_each_other(initiator, partner)
+
+	_active_dialogue = {
+		"cat_a": String(initiator.id),
+		"cat_b": partner_id,
+		"turns": [] as Array,
+		"index": 0,
+		"timer": 0.0,
+		"gap": 0.0,
+		"chemistry": 3.0,
+		"waiting": true,
+	}
+	JevCafe.request_cat_dialogue(String(initiator.id), partner_id, {
+		"mood_a": float(initiator.mood),
+		"mood_b": float(partner.mood),
+		"recent_topics": _recent_dialogue_topics,
+	})
+	return true
+
+
+func _on_cat_dialogue(dialogue: Dictionary) -> void:
+	if not visible or _active_dialogue.is_empty():
+		return
+	var cat_a := String(dialogue.get("cat_a", ""))
+	var cat_b := String(dialogue.get("cat_b", ""))
+	if String(_active_dialogue.get("cat_a", "")) != cat_a or String(_active_dialogue.get("cat_b", "")) != cat_b:
+		return
+	var turns: Array = dialogue.get("turns", [])
+	if turns.is_empty():
+		_end_dialogue(false)
+		return
+	var topic := String(dialogue.get("topic", ""))
+	if not topic.is_empty():
+		_recent_dialogue_topics.append(topic)
+		if _recent_dialogue_topics.size() > 4:
+			_recent_dialogue_topics.pop_front()
+
+	var turn_sec := float(Config.get_value("jev_dialogue_turn_sec"))
+	var gap_sec := float(Config.get_value("jev_dialogue_gap_sec"))
+	var total_sec := float(turns.size()) * (turn_sec + gap_sec) + randf_range(3.0, 5.0)
+	var wa := _find_walker(cat_a)
+	var wb := _find_walker(cat_b)
+	if wa.is_empty() or wb.is_empty():
+		_end_dialogue(false)
+		return
+	wa.rest = maxf(float(wa.rest), total_sec)
+	wb.rest = maxf(float(wb.rest), total_sec)
+	_face_each_other(wa, wb)
+
+	_active_dialogue["turns"] = turns
+	_active_dialogue["chemistry"] = float(dialogue.get("chemistry", 3.0))
+	_active_dialogue["index"] = 0
+	_active_dialogue["waiting"] = false
+	_active_dialogue["gap"] = 0.0
+	_advance_dialogue_turn()
+
+
+func _advance_dialogue_turn() -> void:
+	if _active_dialogue.is_empty():
+		return
+	var turns: Array = _active_dialogue.get("turns", [])
+	var idx := int(_active_dialogue.get("index", 0))
+	if idx >= turns.size():
+		_end_dialogue(true)
+		return
+	var step: Dictionary = turns[idx]
+	var speaker_key := String(step.get("speaker", "a"))
+	var speaker_id := String(_active_dialogue.get("cat_a", "")) if speaker_key == "a" else String(_active_dialogue.get("cat_b", ""))
+	var text := String(step.get("text", ""))
+	var speaker := _find_walker(speaker_id)
+	if speaker.is_empty() or not is_instance_valid(speaker.get("node")):
+		_end_dialogue(false)
+		return
+	var turn_sec := float(Config.get_value("jev_dialogue_turn_sec"))
+	_remember_line(speaker, text)
+	_show_cat_bubble(speaker_id, text, float(speaker.mood), turn_sec)
+	speaker.hop_timer = 0.24
+	_spawn_cat_fx(speaker.node as Node2D, "♥" if speaker_key == "b" else "♪", Color("E85D75") if speaker_key == "b" else Color("E8A838"), 1)
+	_active_dialogue["index"] = idx + 1
+	_active_dialogue["timer"] = turn_sec
+
+
 func _set_walker_destination(walker: Dictionary, dest: Vector2i) -> void:
 	var cur := Vector2i(roundi(walker.tile.x), roundi(walker.tile.y))
 	var path := _find_path(cur, dest)
@@ -946,7 +1098,7 @@ func _set_walker_destination(walker: Dictionary, dest: Vector2i) -> void:
 		walker.wait = 0.0
 	else:
 		walker.step_t = 1.0
-		walker.rest = 2.8
+		walker.rest = _rest_duration(String(walker.activity))
 
 
 func _request_cat_step(walker: Dictionary) -> void:
@@ -1003,13 +1155,33 @@ func _on_cat_decision(decision: Dictionary) -> void:
 	var badge := walker.badge as Label
 	if is_instance_valid(badge):
 		badge.visible = bool(walker.wants_attention)
+
+	if not peer_id.is_empty() and _active_dialogue.is_empty() and _dialogue_cooldown <= 0.0:
+		var peer := _find_walker(peer_id)
+		if not peer.is_empty():
+			walker.social_partner = peer_id
+			# Придерживаем собеседника на пару секунд, чтобы он не ушёл, пока инициатор подходит.
+			if (peer.path as Array).is_empty() and float(peer.step_t) >= 1.0:
+				peer.rest = maxf(float(peer.rest), 6.0)
+	else:
+		walker.social_partner = ""
+
 	_set_walker_destination(walker, dest)
+
+	# Если кот уже стоит рядом с собеседником — запускаем полноценный диалог сразу.
+	if not String(walker.social_partner).is_empty():
+		if (walker.path as Array).is_empty():
+			if _try_start_cat_dialogue(walker, String(walker.social_partner)):
+				return
+		else:
+			return
 
 	var line := String(decision.get("line", ""))
 	if not line.is_empty():
 		_remember_line(walker, line)
-		# Показываем облачко, если сейчас никто другой не говорит или это внимание.
-		if _cat_bubble_time <= 0.4 or bool(walker.wants_attention):
+		# Не перебиваем активный диалог двух котов фоновыми репликами.
+		var can_show := _active_dialogue.is_empty() and (_cat_bubble_time <= 0.4 or bool(walker.wants_attention))
+		if can_show:
 			_show_cat_bubble(cat_id, line, float(walker.mood))
 
 
@@ -1021,6 +1193,8 @@ func _on_decor_reaction(reaction: Dictionary) -> void:
 	var walker := _find_walker(cat_id)
 	if walker.is_empty() or not is_instance_valid(walker.node):
 		return
+	if _is_in_dialogue(cat_id):
+		_end_dialogue(false)
 	var line := String(reaction.get("line", ""))
 	var impact := float(reaction.get("cozy_impact", 2.5))
 	var approves := bool(reaction.get("approves", true))
@@ -1045,6 +1219,8 @@ func _on_pet_reaction(reaction: Dictionary) -> void:
 	var walker := _find_walker(cat_id)
 	if walker.is_empty() or not is_instance_valid(walker.node):
 		return
+	if _is_in_dialogue(cat_id):
+		_end_dialogue(false)
 	var resp := String(reaction.get("pet_response", "purr_bliss"))
 	var affection := float(reaction.get("affection", 3.2))
 	walker.mood = clampf(maxf(float(walker.mood), affection), 0.5, 4.0)
@@ -1065,11 +1241,13 @@ func _on_pet_reaction(reaction: Dictionary) -> void:
 			var my_tile := Vector2i(roundi(walker.tile.x), roundi(walker.tile.y))
 			for shift in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 				if _is_walkable(my_tile + shift):
-					_set_walker_destination(peer, my_tile + shift)
 					peer.activity = "socialize"
+					peer.social_partner = cat_id
+					_set_walker_destination(peer, my_tile + shift)
+					walker.rest = maxf(float(walker.rest), 7.0)
 					break
 	else:
-		walker.rest = 2.6
+		walker.rest = float(Config.get_value("jev_pet_rest_sec"))
 		walker.activity = "play" if resp == "happy_hop" else "admire"
 
 	var line := String(reaction.get("line", ""))
@@ -1182,7 +1360,7 @@ func _remember_line(walker: Dictionary, line: String) -> void:
 		rec.pop_front()
 
 
-func _show_cat_bubble(cat_id: String, text: String, mood: float) -> void:
+func _show_cat_bubble(cat_id: String, text: String, mood: float, duration: float = -1.0) -> void:
 	if _cat_bubble == null or _cat_bubble_label == null:
 		return
 	var cat_info := CAFE_DATA.cat(cat_id)
@@ -1190,7 +1368,7 @@ func _show_cat_bubble(cat_id: String, text: String, mood: float) -> void:
 	var mood_icon := "♥" if mood >= 3.2 else ("♪" if mood >= 2.2 else "·")
 	_cat_bubble_label.text = "%s %s\n%s" % [cat_name, mood_icon, text]
 	_cat_bubble_owner = cat_id
-	_cat_bubble_time = float(Config.get_value("jev_bubble_duration_sec"))
+	_cat_bubble_time = duration if duration > 0.0 else float(Config.get_value("jev_bubble_duration_sec"))
 	_cat_bubble.visible = true
 	if _cat_bubble_tween != null and _cat_bubble_tween.is_valid():
 		_cat_bubble_tween.kill()
@@ -1901,6 +2079,29 @@ func _process(delta: float) -> void:
 	_cat_walk_timer += delta
 	if _vibe_cooldown > 0.0:
 		_vibe_cooldown = maxf(0.0, _vibe_cooldown - delta)
+	if _dialogue_cooldown > 0.0:
+		_dialogue_cooldown = maxf(0.0, _dialogue_cooldown - delta)
+
+	# Пошаговое воспроизведение многоходового диалога между двумя котами.
+	if visible and not _active_dialogue.is_empty() and not bool(_active_dialogue.get("waiting", false)):
+		var gap := float(_active_dialogue.get("gap", 0.0))
+		if gap > 0.0:
+			gap = maxf(0.0, gap - delta)
+			_active_dialogue["gap"] = gap
+			if gap <= 0.0:
+				_advance_dialogue_turn()
+		else:
+			var tmr := maxf(0.0, float(_active_dialogue.get("timer", 0.0)) - delta)
+			_active_dialogue["timer"] = tmr
+			if tmr <= 0.0:
+				var turns: Array = _active_dialogue.get("turns", [])
+				if int(_active_dialogue.get("index", 0)) >= turns.size():
+					_end_dialogue(true)
+				else:
+					_active_dialogue["gap"] = float(Config.get_value("jev_dialogue_gap_sec"))
+					_cat_bubble_time = 0.0
+					if _cat_bubble != null:
+						_cat_bubble.visible = false
 
 	# Плавающие частицы эмоций котов (♥, ✨, Zzz, ♪, ★).
 	for i in range(_fx_particles.size() - 1, -1, -1):
@@ -1938,6 +2139,8 @@ func _process(delta: float) -> void:
 		for offset in range(n):
 			var idx := (_cat_decision_cursor + offset) % n
 			var w := _cat_walkers[idx]
+			if _is_in_dialogue(String(w.id)):
+				continue
 			if (w.path as Array).is_empty() and float(w.step_t) >= 1.0 and float(w.wait) <= 0.0 and float(w.rest) <= 0.0:
 				_cat_decision_cursor = (idx + 1) % n
 				w.wait = decision_interval * 1.6
@@ -1987,8 +2190,12 @@ func _process(delta: float) -> void:
 					walker.step_to = Vector2(path.pop_front())
 					walker.step_t = 0.0
 				else:
-					walker.rest = randf_range(3.2, 5.2)
-					walker.fx_timer = 0.35
+					var partner_id := String(walker.social_partner)
+					if not partner_id.is_empty() and _try_start_cat_dialogue(walker, partner_id):
+						walker.fx_timer = 0.8
+					else:
+						walker.rest = _rest_duration(String(walker.activity))
+						walker.fx_timer = 0.35
 		elif float(walker.rest) > 0.0:
 			walker.rest = maxf(0.0, float(walker.rest) - delta)
 			var act := String(walker.activity)
@@ -2030,7 +2237,10 @@ func _process(delta: float) -> void:
 				sprite.scale = CAT_BASE_SCALE
 				sprite.rotation = 0.0
 				sprite.position.y = 0.0
-				walker.wait = randf_range(0.6, 1.8)
+				walker.wait = randf_range(
+					float(Config.get_value("jev_idle_wait_min_sec")),
+					float(Config.get_value("jev_idle_wait_max_sec"))
+				)
 		else:
 			sprite.position.y = hop_y
 			sprite.rotation = 0.0

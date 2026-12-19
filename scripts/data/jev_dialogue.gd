@@ -147,6 +147,47 @@ const SOCIAL_LINES := [
 	"Помурчим минутку, %s?",
 ]
 
+## Многоходовые диалоги между двумя котами: a — инициатор, b — собеседник.
+## Первые две реплики обращаются по имени (%s), дальше идёт живое продолжение темы.
+const DIALOGUE_THREADS := {
+	"coffee_aroma": [
+		{"speaker": "a", "text": "Привет, %s! Чувствуешь, какой сегодня аромат эспрессо?"},
+		{"speaker": "b", "text": "Мрр, %s, да! Гости прямо расцветают у стойки."},
+		{"speaker": "a", "text": "Ещё бы — мы стараемся для каждого!"},
+		{"speaker": "b", "text": "Пойдём потом проверим, не остыл ли кофе, %s!"},
+	],
+	"pastries": [
+		{"speaker": "a", "text": "%s, признавайся, ты тоже слышишь запах круассанов?"},
+		{"speaker": "b", "text": "Ой, %s, у меня от него усы дрожат!"},
+		{"speaker": "a", "text": "Может, нам перепадёт кусочек за хорошую работу?"},
+		{"speaker": "b", "text": "Мур-мяу, ради этого стоит помурлыкать погромче!"},
+	],
+	"cozy_spot": [
+		{"speaker": "a", "text": "Мур, %s! Как тебе наш зал сегодня?"},
+		{"speaker": "b", "text": "Очень уютно, %s! Прямо хочется свернуться клубочком."},
+		{"speaker": "a", "text": "Я уже присмотрел тёплое местечко для дрёмы."},
+		{"speaker": "b", "text": "Зови меня тоже — вместе спать теплее!"},
+	],
+	"guests_gossip": [
+		{"speaker": "a", "text": "%s, видел, как гости сегодня улыбались?"},
+		{"speaker": "b", "text": "Ага, %s! Один даже погладил меня за ушком."},
+		{"speaker": "a", "text": "Везёт! Я тоже пойду собирать комплименты."},
+		{"speaker": "b", "text": "Давай вместе — вдвоём мы неотразимы!"},
+	],
+	"playful_chase": [
+		{"speaker": "a", "text": "Эй, %s! Поймаем вон того солнечного зайчика?"},
+		{"speaker": "b", "text": "Хе-хе, %s, ты же знаешь, что я быстрее!"},
+		{"speaker": "a", "text": "Ну это мы ещё посмотрим, мяу!"},
+		{"speaker": "b", "text": "Чур, кто первый — тот занимает лучший диван!"},
+	],
+	"cafe_plans": [
+		{"speaker": "a", "text": "%s, пойдём проверим зал вместе?"},
+		{"speaker": "b", "text": "С радостью, %s! Мне кажется, кофейня стала ещё краше."},
+		{"speaker": "a", "text": "Точно! Скоро к нам будет очередь до самого угла."},
+		{"speaker": "b", "text": "Мрр, мы справимся — лучшая команда котиков!"},
+	],
+}
+
 ## Свободные реплики (без конкретного предмета), сгруппированные по интонации.
 const TONE_LINES := {
 	"cozy": [
@@ -332,6 +373,18 @@ static func pick_pet_line(
 		return need_tip(missing_need)
 	var pool: Array = PET_REACTION_LINES.get(pet_response, PET_REACTION_LINES["purr_bliss"])
 	return _pick_plain(pool, recent)
+
+
+static func build_dialogue_turns(topic: String, name_a: String, name_b: String) -> Array[Dictionary]:
+	var script: Array = DIALOGUE_THREADS.get(topic, DIALOGUE_THREADS["cozy_spot"])
+	var out: Array[Dictionary] = []
+	for step in script:
+		var speaker := String(step.get("speaker", "a"))
+		var listener_name := name_b if speaker == "a" else name_a
+		var tmpl := String(TranslationServer.translate(String(step.get("text", ""))))
+		var text: String = (tmpl % listener_name) if tmpl.contains("%s") else tmpl
+		out.append({"speaker": speaker, "text": text})
+	return out
 
 
 static func need_tip(missing_need: String) -> String:

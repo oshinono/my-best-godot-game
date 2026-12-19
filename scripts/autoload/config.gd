@@ -120,6 +120,15 @@ var values := {
 	"jev_vibe_cooldown_sec": 8.0,
 	"jev_bubble_duration_sec": 4.2,
 	"jev_pet_cooldown_sec": 1.2,
+	"jev_rest_min_sec": 7.5,
+	"jev_rest_max_sec": 13.0,
+	"jev_nap_rest_mult": 1.6,
+	"jev_pet_rest_sec": 5.5,
+	"jev_idle_wait_min_sec": 2.0,
+	"jev_idle_wait_max_sec": 4.2,
+	"jev_dialogue_turn_sec": 3.4,
+	"jev_dialogue_gap_sec": 0.35,
+	"jev_dialogue_cooldown_sec": 14.0,
 }
 
 func _ready() -> void:
