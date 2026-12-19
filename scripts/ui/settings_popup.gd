@@ -36,6 +36,8 @@ func _ready() -> void:
 	vibration.button_pressed = Haptics.enabled
 	vibration.toggled.connect(func(pressed: bool) -> void:
 		Haptics.set_enabled(pressed)
+		if pressed:
+			Haptics.selection()
 		_refresh_labels())
 
 	%Tour.pressed.connect(tour_requested.emit)
