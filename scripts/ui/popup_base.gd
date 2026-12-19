@@ -12,6 +12,11 @@ signal closed
 const SAFE := preload("res://scripts/ui/safe_area.gd")
 ## Воздух от края экрана и от вставок чёлки/home-индикатора.
 const SCREEN_MARGIN := 16.0
+## Внутренний воздух внутри ScrollContainer, чтобы тени карточек и полоса прокрутки не резались.
+const SCROLL_PAD_LEFT := 4
+const SCROLL_PAD_TOP := 4
+const SCROLL_PAD_RIGHT := 8
+const SCROLL_PAD_BOTTOM := 6
 const DIM_COLOR := Color(0.16, 0.09, 0.05, 0.74)
 
 ## Фиксированная высота панели (0 — по контенту). Всегда не выше экрана.
@@ -37,8 +42,38 @@ func _ready() -> void:
 		_base_panel_width = _panel.custom_minimum_size.x
 	if _scroll != null:
 		_scroll.scroll_deadzone = 12
+		_ensure_scroll_padding()
 	get_viewport().size_changed.connect(_relayout)
 	_relayout()
+
+
+## Оборачивает контент ScrollContainer в MarginContainer, чтобы тени SoftCard
+## не обрезались по краям скролла и скроллбар не наезжал на карточки.
+func _ensure_scroll_padding() -> void:
+	if _scroll == null or _scroll.get_child_count() != 1:
+		return
+	var child := _scroll.get_child(0) as Control
+	if child == null or child is MarginContainer:
+		return
+	var orig_owner := child.owner
+	var pad := MarginContainer.new()
+	pad.name = "ScrollPad"
+	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pad.mouse_filter = Control.MOUSE_FILTER_PASS
+	pad.add_theme_constant_override("margin_left", SCROLL_PAD_LEFT)
+	pad.add_theme_constant_override("margin_top", SCROLL_PAD_TOP)
+	pad.add_theme_constant_override("margin_right", SCROLL_PAD_RIGHT)
+	pad.add_theme_constant_override("margin_bottom", SCROLL_PAD_BOTTOM)
+	_scroll.add_child(pad)
+	child.reparent(pad, false)
+	child.owner = orig_owner
+
+
+## Пересчитать раскладку сразу и повторно после перестроения переносов текста.
+func request_relayout() -> void:
+	_relayout()
+	if is_inside_tree() and visible:
+		_relayout_after_layout()
 
 
 func open() -> void:

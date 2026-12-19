@@ -32,7 +32,8 @@ func show_chain(chain: StringName, current: int, discovered: int) -> void:
 func _compute_columns() -> int:
 	var ins := SAFE.insets()
 	var width := clampf(get_viewport().get_visible_rect().size.x - ins.x - ins.z - SCREEN_MARGIN * 2.0, 240.0, 640.0)
-	return clampi(floori((width - 76.0) / (TILE.x + 12.0)), 2, 4)
+	var inner_w := maxf(0.0, width - 64.0 - float(SCROLL_PAD_LEFT + SCROLL_PAD_RIGHT))
+	return clampi(floori((inner_w + 10.0) / (TILE.x + 10.0)), 2, 4)
 
 
 func _relayout() -> void:
@@ -108,6 +109,7 @@ func _rebuild_rows() -> void:
 	var prog_lbl := Label.new()
 	prog_lbl.theme_type_variation = &"HintLabel"
 	prog_lbl.add_theme_font_size_override("font_size", 14)
+	prog_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	prog_lbl.text = tr("Открыто: %d / %d") % [known_count, max_lvl]
 	hcol.add_child(prog_lbl)
 
@@ -205,7 +207,7 @@ func _tile(chain: StringName, level: int, is_current: bool, known: bool) -> Cont
 	name_label.add_theme_font_size_override("font_size", 14)
 	name_label.text = Chains.item_name(chain, level) if known else "???"
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	name_label.custom_minimum_size = Vector2(TILE.x - 24.0, 0)
 	col.add_child(name_label)
 	return card

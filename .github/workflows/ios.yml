@@ -68,12 +68,16 @@ jobs:
           bash tools/ci_selftest.sh "$GODOT"
 
       - name: Export Xcode project
+        env:
+          JEV_BASE_URL: ${{ secrets.JEV_BASE_URL }}
+          JEV_API_KEY: ${{ secrets.JEV_API_KEY }}
+          JEV_MODEL: ${{ secrets.JEV_MODEL }}
         run: |
           mkdir -p build/ios
-          # Страховка: гарантированно убираем editor-only _mcp_game_helper из project.godot на время экспорта.
+          # Страховка: убираем editor-only _mcp_game_helper и подмешиваем [jev] из CI-секретов только на время экспорта.
           cp project.godot project.godot.bak
           trap 'mv -f project.godot.bak project.godot' EXIT
-          python3 -c 'import pathlib; p=pathlib.Path("project.godot"); p.write_text("".join(l for l in p.read_text().splitlines(True) if not l.startswith("_mcp_game_helper=")))'
+          python3 tools/prepare_export_project.py project.godot
           # Имя .xcodeproj зависит от пути экспорта.
           "$GODOT" --headless --export-release "iOS" "build/ios/${PROJECT_NAME}.ipa"
           XCPROJ=$(find build/ios -maxdepth 3 -name "*.xcodeproj" | head -n1)
@@ -96,6 +100,8 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
 
       - name: Package IPA
+        env:
+          JEV_BASE_URL: ${{ secrets.JEV_BASE_URL }}
         run: |
           rm -rf Payload
           mkdir -p Payload
@@ -113,6 +119,11 @@ jobs:
           plutil -replace CFBundleDisplayName -string "Cat’s Cafe" "$APP/Info.plist"
           plutil -replace CFBundleShortVersionString -string "$SHORT_VER" "$APP/Info.plist"
           plutil -replace CFBundleVersion -string "$BUILD_VER" "$APP/Info.plist"
+          # iOS ATS блокирует незашифрованный http:// по умолчанию.
+          if [[ "${JEV_BASE_URL:-}" == http://* ]]; then
+            echo "::warning::JEV_BASE_URL использует http:// — включаю NSAllowsArbitraryLoads в Info.plist"
+            plutil -replace NSAppTransportSecurity -json '{"NSAllowsArbitraryLoads":true}' "$APP/Info.plist"
+          fi
           echo "Бандл: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")"
           echo "Версия: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist") ($(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist"))"
           zip -qr ${PROJECT_NAME}.ipa Payload

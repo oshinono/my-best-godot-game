@@ -169,7 +169,7 @@ func request_cafe_vibe(context: Dictionary) -> void:
 func _load_connection_settings() -> void:
 	_base_url = ""
 	_api_key = ""
-	_model = DEFAULT_MODEL
+	_model = ""
 
 	# 1. Локальный git-ignored конфиг для dev-тестов (например, 9router).
 	if OS.is_debug_build() and FileAccess.file_exists(LOCAL_CFG_PATH):
@@ -177,7 +177,7 @@ func _load_connection_settings() -> void:
 		if cfg.load(LOCAL_CFG_PATH) == OK:
 			_base_url = String(cfg.get_value("jev", "base_url", "")).strip_edges().trim_suffix("/")
 			_api_key = String(cfg.get_value("jev", "api_key", "")).strip_edges()
-			_model = String(cfg.get_value("jev", "model", DEFAULT_MODEL)).strip_edges()
+			_model = String(cfg.get_value("jev", "model", "")).strip_edges()
 
 	# 2. Переменные окружения (удобно для CLI и автоматических прогонов).
 	var env_url := OS.get_environment("JEV_BASE_URL").strip_edges().trim_suffix("/")
@@ -190,13 +190,16 @@ func _load_connection_settings() -> void:
 	if not env_model.is_empty():
 		_model = env_model
 
-	# 3. ProjectSettings как запасной источник (в репо должен оставаться пустым).
+	# 3. ProjectSettings как запасной источник (в репо пустой, заполняется в CI при экспорте).
 	if _base_url.is_empty():
 		_base_url = String(ProjectSettings.get_setting("jev/base_url", "")).strip_edges().trim_suffix("/")
 	if _api_key.is_empty():
 		_api_key = String(ProjectSettings.get_setting("jev/api_key", "")).strip_edges()
 	if _model.is_empty():
-		_model = String(ProjectSettings.get_setting("jev/model", DEFAULT_MODEL)).strip_edges()
+		_model = String(ProjectSettings.get_setting("jev/model", "")).strip_edges()
+
+	if _model.is_empty():
+		_model = DEFAULT_MODEL
 
 
 # --- Очередь и отправка ---------------------------------------------------

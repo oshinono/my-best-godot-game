@@ -47,6 +47,7 @@ func open_shop(section := "all") -> void:
 func _set_filter(kind: String) -> void:
 	_filter = kind
 	_rebuild()
+	request_relayout()
 
 
 func _update_wallet() -> void:
@@ -269,7 +270,7 @@ func _add_pack_row(parent: Control, sku: String, kind: String, amount: int) -> v
 	var buy := Button.new()
 	buy.name = "Buy_" + sku
 	buy.theme_type_variation = &"CompactPrimary"
-	buy.custom_minimum_size = Vector2(168, 52)
+	buy.custom_minimum_size = Vector2(136, 52)
 	buy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	buy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	buy.text = _price_label(sku)
@@ -320,6 +321,10 @@ func _add_pack_card(parent: Control, sku: String, kind: String, amount: int, tag
 	qty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	qty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(qty)
+
+	var push := Control.new()
+	push.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(push)
 
 	var buy := Button.new()
 	buy.name = "Buy_" + sku

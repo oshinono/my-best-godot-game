@@ -53,7 +53,7 @@ func _ready() -> void:
 	var badge := get_node_or_null("%PlusBadge") as Control
 	if badge != null:
 		badge.visible = show_plus
-	(%Value as Control).offset_right = -40.0 if show_plus else -10.0
+	(%Value as Control).offset_right = -34.0 if show_plus else -8.0
 	plus.pressed.connect(func() -> void: plus_pressed.emit())
 	var icon_rect := %Icon as Control
 	icon_rect.resized.connect(func() -> void: icon_rect.pivot_offset = icon_rect.size * 0.5)

@@ -3,7 +3,7 @@
 [ext_resource type="Script" path="res://scripts/ui/daily_tile.gd" id="1_r"]
 
 [node name="DailyTile" type="PanelContainer"]
-custom_minimum_size = Vector2(148, 168)
+custom_minimum_size = Vector2(108, 162)
 size_flags_horizontal = 3
 theme_type_variation = &"SoftCard"
 script = ExtResource("1_r")
@@ -16,7 +16,7 @@ alignment = 1
 [node name="HeaderPill" type="PanelContainer" parent="Box"]
 unique_name_in_owner = true
 layout_mode = 2
-size_flags_horizontal = 4
+size_flags_horizontal = 3
 theme_type_variation = &"CreamChip"
 
 [node name="Caption" type="Label" parent="Box/HeaderPill"]
@@ -25,6 +25,8 @@ layout_mode = 2
 theme_type_variation = &"HintLabel"
 theme_override_font_sizes/font_size = 15
 horizontal_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
 
 [node name="Card" type="PanelContainer" parent="Box"]
 unique_name_in_owner = true
@@ -61,3 +63,4 @@ layout_mode = 2
 theme_type_variation = &"HintLabel"
 theme_override_font_sizes/font_size = 14
 horizontal_alignment = 1
+autowrap_mode = 3

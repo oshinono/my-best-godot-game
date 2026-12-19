@@ -20,6 +20,7 @@ godot --headless --path . --script res://tools/check_ui_layout.gd --quit-after 5
 godot --headless --path . --script res://tools/check_choice_popup.gd --quit-after 180
 godot --headless --path . --script res://tools/check_board_center.gd --quit-after 180
 godot --headless --path . --script res://tools/check_sprite_layout.gd --quit-after 180
+godot --headless --path . --script res://tools/check_touch_scroll.gd
 godot --headless --path . --script res://tools/check_dev_gates.gd --quit-after 180
 godot --headless --path . --script res://tools/check_dev_gates.gd --quit-after 180 -- --dev-tools
 python3 tools/check_locale.py
@@ -81,6 +82,7 @@ Main scene: `scenes/ui/loading_screen.tscn`, затем асинхронно з�
 - 13 котов в `assets/cats/` (включая `saffron.png`). Альбом котов: `scenes/ui/cat_card.tscn`, `scripts/ui/cat_card.gd`.
 - Указатели `assets/ui/theme/hand_pointer_{1,2,3}.png` используются в `game.gd:_show_merge_pointer()`.
 - Очередь: `game_hud.gd` показывает заказы, терпение и бариста. Состояние из `$Orders`, не статического `OrderManager`. `_orders.start()` запускается после восстановления игры.
+- Скролл: `scripts/ui/touch_scroll.gd` сам подключается ко всем `ScrollContainer` сцены игры (установщик в `game.gd`): slop с захватом по оси, отмена нажатия кнопки, инерция iOS, резинка. Встроенный drag контейнера выключен; новые списки делать обычным `ScrollContainer`, без своих обработчиков свайпа.
 - Фоны в `assets/backgrounds/`. Статичный boot splash не может показывать live progress.
 
 ## Сервисы, iOS и CI

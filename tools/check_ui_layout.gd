@@ -38,9 +38,15 @@ func _check() -> void:
 			actions.close()
 		var energy: Control = hud.get_node("%EnergyBar")
 		var wallet: Control = hud.get_node("%CoinBar")
+		var gems: Control = hud.get_node("%GemBar")
 		assert(energy.get_node("%Value").text == "100/100")
 		assert(wallet.get_node("%Value").text == "999 999 999")
 		assert(Rect2(32, 0, 424, view.size.y).encloses(energy.get_global_rect()))
+		assert(Rect2(32, 0, 424, view.size.y).encloses(gems.get_global_rect()))
+	var order_cards: Array = hud.ensure_order_cards(2, func(_i): pass, func(_i): pass)
+	order_cards[0].show_order({"items": [{"chain": "coffee", "level": 2}, {"chain": "pastry", "level": 2}]}, 250, 60, [true, true])
+	await process_frame
+	assert(not (order_cards[0].get_node("Card/ItemsRow") as Control).get_global_rect().intersects((order_cards[0].get_node("%Reroll") as Control).get_global_rect()))
 	var meta = root.get_node("Meta")
 	meta.owned_decor.append("sofa")
 	cafe.open()
@@ -101,21 +107,38 @@ func _check() -> void:
 	await process_frame
 	assert(meta_popup.get_node("%Tabs").visible and is_instance_valid(meta_popup._clock))
 	var shop = load("res://scenes/ui/currency_shop.tscn").instantiate()
-	view.add_child(shop)
+	var energy_popup = load("res://scenes/ui/energy_popup.tscn").instantiate()
+	var settings_popup = load("res://scenes/ui/settings_popup.tscn").instantiate()
+	var decor_shop = load("res://scenes/ui/decor_shop.tscn").instantiate()
+	var chain_popup = load("res://scenes/ui/chain_popup.tscn").instantiate()
+	for extra_popup in [shop, energy_popup, settings_popup, decor_shop, chain_popup]:
+		view.add_child(extra_popup)
 	shop.open_shop("all")
+	energy_popup.open()
+	settings_popup.open()
+	decor_shop.open()
+	chain_popup.show_chain(&"coffee", 4, 7)
+	var all_popups := [meta_popup, shop, energy_popup, settings_popup, decor_shop, chain_popup]
 	for dir in [Control.LAYOUT_DIRECTION_LTR, Control.LAYOUT_DIRECTION_RTL]:
-		for popup in [meta_popup, shop]:
+		for popup in all_popups:
 			popup.get_node("%Safe").layout_direction = dir
 			popup._relayout()
 		await process_frame
 		await process_frame
-		for popup in [meta_popup, shop]:
+		for popup in all_popups:
 			var bounds := Rect2(48, 96, 392, float(view.size.y) - 202)
 			var rect: Rect2 = popup.get_node("%Panel").get_global_rect()
 			assert(bounds.grow(1).encloses(rect), "%s: %s outside %s, direction %d" % [popup.name, rect, bounds, dir])
 	assert(meta_popup._daily_grid.columns < 4)
-	shop.close()
-	meta_popup.close()
+	for tab in [0, 2]:
+		meta_popup.open_tab(tab)
+		await process_frame
+		await process_frame
+		var bounds := Rect2(48, 96, 392, float(view.size.y) - 202)
+		var rect: Rect2 = meta_popup.get_node("%Panel").get_global_rect()
+		assert(bounds.grow(1).encloses(rect), "MetaPopup tab %d: %s outside %s" % [tab, rect, bounds])
+	for popup in all_popups:
+		popup.close()
 	SAFE.debug_insets = Vector4.ZERO
 	var game = load("res://scenes/game.tscn").instantiate()
 	view.add_child(game)

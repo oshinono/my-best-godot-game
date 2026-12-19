@@ -1,11 +1,24 @@
 extends Control
 
+const SAFE := preload("res://scripts/ui/safe_area.gd")
+
 @onready var _progress: ProgressBar = %Progress
 @onready var _status: Label = %Status
+@onready var _logo: Control = $Logo
+@onready var _footer: Control = $FooterPlaque
 
 func _ready() -> void:
 	_status.text = tr("Загружаем кофейню…")
+	_apply_safe_area()
+	get_viewport().size_changed.connect(_apply_safe_area)
 	_load_game()
+
+func _apply_safe_area() -> void:
+	var ins := SAFE.insets()
+	_logo.offset_top = ins.y
+	_logo.offset_bottom = ins.y
+	_footer.offset_bottom = -ins.w
+	_footer.offset_top = -ins.w
 
 func _load_game() -> void:
 	var path := "res://scenes/game.tscn"

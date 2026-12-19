@@ -27,6 +27,7 @@ run ui 'UI layout and gesture routing OK' --script res://tools/check_ui_layout.g
 run choice '[choice_popup] OK' --script res://tools/check_choice_popup.gd --quit-after 180
 run board '[board_center] OK' --script res://tools/check_board_center.gd --quit-after 180
 run sprite '[sprite_layout] OK' --script res://tools/check_sprite_layout.gd --quit-after 180
+run scroll '[touch_scroll] OK' --script res://tools/check_touch_scroll.gd
 run dev-off 'Dev gates OK (opt-in=false' --script res://tools/check_dev_gates.gd --quit-after 180
 run dev-on 'Dev gates OK (opt-in=true' --script res://tools/check_dev_gates.gd --quit-after 180 -- --dev-tools
 python3 tools/check_locale.py

@@ -115,6 +115,7 @@ size_flags_horizontal = 3
 theme_type_variation = &"CompactPrimary"
 text = "+100"
 icon = ExtResource("2_energy")
+clip_text = true
 
 [node name="AddCoins" type="Button" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/WalletCard/Col/WalletRow"]
 unique_name_in_owner = true
@@ -124,6 +125,7 @@ size_flags_horizontal = 3
 theme_type_variation = &"CompactPrimary"
 text = "+1000"
 icon = ExtResource("3_coin")
+clip_text = true
 
 [node name="AddGems" type="Button" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/WalletCard/Col/WalletRow"]
 unique_name_in_owner = true
@@ -133,6 +135,7 @@ size_flags_horizontal = 3
 theme_type_variation = &"CompactPrimary"
 text = "+100"
 icon = ExtResource("4_gem")
+clip_text = true
 
 [node name="TechCard" type="PanelContainer" parent="Safe/Center/Panel/Box/Paper/Scroll/Body"]
 layout_mode = 2
@@ -160,6 +163,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"CompactSecondary"
 text = "Реклама: rewarded"
+autowrap_mode = 3
 
 [node name="Interstitial" type="Button" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/TechCard/Col/TechRow1"]
 unique_name_in_owner = true
@@ -168,6 +172,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"CompactSecondary"
 text = "Реклама: interstitial"
+autowrap_mode = 3
 
 [node name="TechRow2" type="HBoxContainer" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/TechCard/Col"]
 layout_mode = 2
@@ -180,6 +185,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"CompactSecondary"
 text = "Консент (UMP/ATT)"
+autowrap_mode = 3
 
 [node name="Restore" type="Button" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/TechCard/Col/TechRow2"]
 unique_name_in_owner = true
@@ -188,6 +194,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"CompactSecondary"
 text = "Восстановить покупки"
+autowrap_mode = 3
 
 [node name="DangerCard" type="PanelContainer" parent="Safe/Center/Panel/Box/Paper/Scroll/Body"]
 layout_mode = 2
@@ -215,6 +222,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"CompactDanger"
 text = "Продать всё"
+autowrap_mode = 3
 
 [node name="Reset" type="Button" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/DangerCard/Col/DangerRow"]
 unique_name_in_owner = true
@@ -223,3 +231,4 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"CompactDanger"
 text = "Сброс"
+autowrap_mode = 3

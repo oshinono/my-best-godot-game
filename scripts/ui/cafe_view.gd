@@ -623,9 +623,15 @@ func _rebuild_bar() -> void:
 		var empty_lbl := Label.new()
 		empty_lbl.theme_type_variation = &"WoodLabel"
 		empty_lbl.text = tr("Инвентарь пуст — новая мебель в магазине")
+		empty_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		empty_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		empty_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		empty_lbl.custom_minimum_size = Vector2(0, CHIP_SIZE.y)
+		_chips_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_chips_row.add_child(empty_lbl)
+	else:
+		_chips_row.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	for item in unplaced:
 		var decor_id := String(item["id"])
 		var chip := PanelContainer.new()

@@ -90,7 +90,7 @@ horizontal_alignment = 1
 
 [node name="HintPill" type="PanelContainer" parent="Layout/Safe/Main/TopCluster"]
 layout_mode = 2
-size_flags_horizontal = 4
+size_flags_horizontal = 3
 mouse_filter = 2
 theme_type_variation = &"CafeFloatBar"
 
@@ -100,6 +100,7 @@ layout_mode = 2
 theme_type_variation = &"WoodLabel"
 theme_override_font_sizes/font_size = 17
 horizontal_alignment = 1
+autowrap_mode = 3
 
 [node name="Spacer" type="Control" parent="Layout/Safe/Main"]
 layout_mode = 2
@@ -126,14 +127,15 @@ theme_override_constants/separation = 10
 
 [node name="Remove" type="Button" parent="Layout/Safe/Main/Actions/ActionSlot/ActionRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(196, 56)
+custom_minimum_size = Vector2(160, 56)
 layout_mode = 2
 theme_type_variation = &"CompactDanger"
 text = "В инвентарь"
+clip_text = true
 
 [node name="Shop" type="Button" parent="Layout/Safe/Main/Actions"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(174, 62)
+custom_minimum_size = Vector2(150, 62)
 layout_mode = 2
 size_flags_horizontal = 8
 size_flags_vertical = 8
@@ -142,6 +144,7 @@ accessibility_name = "Магазин мебели"
 tooltip_text = "Магазин мебели"
 text = "Мебель"
 icon = ExtResource("1_kcipb")
+clip_text = true
 
 [node name="Bar" type="PanelContainer" parent="Layout"]
 unique_name_in_owner = true

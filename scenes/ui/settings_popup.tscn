@@ -112,14 +112,16 @@ size_flags_vertical = 4
 theme_type_variation = &"HeaderLabel"
 theme_override_font_sizes/font_size = 20
 text = "Язык"
+autowrap_mode = 3
 
 [node name="Language" type="OptionButton" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/LanguageCard/LanguageRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(210, 50)
+custom_minimum_size = Vector2(150, 50)
 layout_mode = 2
 size_flags_vertical = 4
 theme_type_variation = &"CompactSecondary"
 alignment = 1
+clip_text = true
 
 [node name="Sound" type="Button" parent="Safe/Center/Panel/Box/Paper/Scroll/Body"]
 unique_name_in_owner = true
@@ -159,12 +161,13 @@ autowrap_mode = 3
 
 [node name="Vibration" type="Button" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/VibrationCard/Row"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(126, 48)
+custom_minimum_size = Vector2(104, 48)
 layout_mode = 2
 size_flags_vertical = 4
 theme_type_variation = &"CompactSuccess"
 toggle_mode = true
 text = "Вкл"
+clip_text = true
 
 [node name="TourCard" type="PanelContainer" parent="Safe/Center/Panel/Box/Paper/Scroll/Body"]
 layout_mode = 2
@@ -195,15 +198,16 @@ autowrap_mode = 3
 
 [node name="Tour" type="Button" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/TourCard/Row"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(144, 48)
+custom_minimum_size = Vector2(124, 48)
 layout_mode = 2
 size_flags_vertical = 4
 theme_type_variation = &"CompactPrimary"
 text = "Повторить"
+clip_text = true
 
 [node name="SummaryPill" type="PanelContainer" parent="Safe/Center/Panel/Box/Paper/Scroll/Body"]
 layout_mode = 2
-size_flags_horizontal = 4
+size_flags_horizontal = 3
 theme_type_variation = &"CreamChip"
 
 [node name="Summary" type="Label" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/SummaryPill"]
@@ -213,3 +217,4 @@ theme_type_variation = &"HintLabel"
 theme_override_font_sizes/font_size = 14
 text = "Sweetie Cat's Cafe"
 horizontal_alignment = 1
+autowrap_mode = 3

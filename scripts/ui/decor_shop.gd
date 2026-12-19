@@ -44,6 +44,8 @@ func _build_filters() -> void:
 		btn.toggle_mode = true
 		btn.custom_minimum_size = Vector2(0, 42)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.clip_text = true
+		btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		btn.text = tr(String(spec[1]))
 		btn.pressed.connect(_select_category.bind(key))
 		_filters_row.add_child(btn)
@@ -53,6 +55,7 @@ func _build_filters() -> void:
 func _select_category(cat: String) -> void:
 	_category = cat
 	refresh()
+	request_relayout()
 
 
 func open() -> void:

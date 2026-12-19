@@ -97,7 +97,7 @@ func _select_tab(index: int) -> void:
 	_tab = index
 	_title.text = tr("Ежедневные" if _tab == 1 else "Пропуск")
 	_rebuild()
-	_relayout()
+	request_relayout()
 
 
 func _relayout() -> void:
@@ -106,9 +106,9 @@ func _relayout() -> void:
 	var width := clampf(get_viewport().get_visible_rect().size.x - ins.x - ins.z - SCREEN_MARGIN * 2.0, 0.0, 660.0)
 	_panel.custom_minimum_size.x = width
 	if is_instance_valid(_daily_grid) and _daily_grid.get_child_count() > 0:
-		var inner_w := width - 64.0
-		var tile_width := (_daily_grid.get_child(0) as Control).get_combined_minimum_size().x + 12.0
-		_daily_grid.columns = clampi(floori(inner_w / tile_width), 1, 3)
+		var inner_w := maxf(0.0, width - 64.0 - float(SCROLL_PAD_LEFT + SCROLL_PAD_RIGHT))
+		var tile_min := (_daily_grid.get_child(0) as Control).get_combined_minimum_size().x
+		_daily_grid.columns = clampi(floori((inner_w + 12.0) / (tile_min + 12.0)), 1, 3)
 	for grid in _cat_grids:
 		if is_instance_valid(grid):
 			grid.columns = 1 if width < 440.0 else 2
@@ -257,8 +257,9 @@ func _build_pass() -> void:
 
 	var claim_all := Button.new()
 	claim_all.theme_type_variation = &"CompactSuccess" if ready_count > 0 else &"CompactSecondary"
-	claim_all.custom_minimum_size = Vector2(156, 50)
+	claim_all.custom_minimum_size = Vector2(124, 50)
 	claim_all.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	claim_all.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	claim_all.text = tr("Забрать всё")
 	claim_all.disabled = ready_count == 0
 	claim_all.pressed.connect(func() -> void:
@@ -294,7 +295,7 @@ func _build_pass() -> void:
 
 		# Левый вертикальный рельс с медальоном уровня.
 		var rail_wrap := Control.new()
-		rail_wrap.custom_minimum_size = Vector2(54, 88)
+		rail_wrap.custom_minimum_size = Vector2(46, 84)
 		rail_wrap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		row.add_child(rail_wrap)
 
@@ -374,6 +375,7 @@ func _build_pass() -> void:
 		var amount := Label.new()
 		amount.theme_type_variation = &"HeaderLabel"
 		amount.add_theme_font_size_override("font_size", 20)
+		amount.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		amount.text = tr("+%d монет") % Meta.pass_coins(level)
 		if not reached:
 			amount.add_theme_color_override("font_color", Color("7A563E"))
@@ -382,21 +384,23 @@ func _build_pass() -> void:
 		var bonus_tag := _level_unlock_tag(level)
 		if not bonus_tag.is_empty():
 			var bchip := PanelContainer.new()
-			bchip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			bchip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			bchip.theme_type_variation = &"HoneyChip" if ready else (&"SageChip" if got else &"CreamChip")
 			info_col.add_child(bchip)
 			var blbl := Label.new()
 			blbl.theme_type_variation = &"HintLabel"
 			blbl.add_theme_font_size_override("font_size", 13)
 			blbl.add_theme_color_override("font_color", Color("3E2414") if reached else Color("7A563E"))
+			blbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			blbl.text = bonus_tag
 			bchip.add_child(blbl)
 
 		if ready:
 			var btn := Button.new()
 			btn.theme_type_variation = &"CompactSuccess"
-			btn.custom_minimum_size = Vector2(118, 46)
+			btn.custom_minimum_size = Vector2(96, 46)
 			btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			btn.clip_text = true
 			btn.text = tr("Забрать")
 			btn.pressed.connect(func() -> void:
 				if Meta.claim_pass(level):
@@ -588,7 +592,7 @@ func _build_daily() -> void:
 
 		var d7_key := TextureRect.new()
 		d7_key.texture = KEY_ICON
-		d7_key.custom_minimum_size = Vector2(68, 68)
+		d7_key.custom_minimum_size = Vector2(56, 56)
 		d7_key.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		d7_key.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		d7_key.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -623,7 +627,7 @@ func _build_daily() -> void:
 
 		var d7_chest := TextureRect.new()
 		d7_chest.texture = CASE_ICON
-		d7_chest.custom_minimum_size = Vector2(78, 78)
+		d7_chest.custom_minimum_size = Vector2(64, 64)
 		d7_chest.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		d7_chest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		d7_chest.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -648,21 +652,31 @@ func _build_case(just_opened := false) -> void:
 	var preview_id := String(cat.get("id", DATA.CASE_WEIGHTS.keys()[0]))
 	var preview_cat: Dictionary = cat if not cat.is_empty() else DATA.cat(preview_id)
 
-	# Полноширинная иллюстрированная сцена case_stage.png с подушкой-подиумом.
-	var stage_wrap := Control.new()
-	stage_wrap.custom_minimum_size.y = 300.0
+	# Полноширинная иллюстрированная сцена case_stage.png в скруглённой рамке HeroFrame.
+	var stage_frame := PanelContainer.new()
+	stage_frame.theme_type_variation = &"HeroFrame"
+	stage_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_list.add_child(stage_frame)
+
+	var stage_wrap := PanelContainer.new()
+	stage_wrap.custom_minimum_size.y = 290.0
 	stage_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_list.add_child(stage_wrap)
+	var stage_mask := StyleBoxFlat.new()
+	stage_mask.bg_color = Color.WHITE
+	stage_mask.set_corner_radius_all(16)
+	stage_mask.set_content_margin_all(0.0)
+	stage_wrap.add_theme_stylebox_override("panel", stage_mask)
+	stage_wrap.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	stage_frame.add_child(stage_wrap)
 
 	var stage_bg := TextureRect.new()
 	stage_bg.texture = CASE_STAGE_TEX
 	stage_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	stage_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	stage_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	stage_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stage_wrap.add_child(stage_bg)
 
 	var stage_pad := MarginContainer.new()
-	stage_pad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	stage_pad.add_theme_constant_override("margin_left", 14)
 	stage_pad.add_theme_constant_override("margin_right", 14)
 	stage_pad.add_theme_constant_override("margin_top", 12)
@@ -770,6 +784,7 @@ func _build_case(just_opened := false) -> void:
 	open_btn.theme_type_variation = &"PrimaryButton"
 	open_btn.icon = KEY_ICON
 	open_btn.custom_minimum_size.y = 66
+	open_btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	open_btn.disabled = Meta.case_keys() < 1
 	_list.add_child(open_btn)
 
@@ -778,6 +793,7 @@ func _build_case(just_opened := false) -> void:
 	skip_btn.text = tr("Показать результат")
 	skip_btn.theme_type_variation = &"SecondaryButton"
 	skip_btn.custom_minimum_size.y = 62
+	skip_btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	skip_btn.visible = false
 	skip_btn.pressed.connect(_finish_reveal)
 	_list.add_child(skip_btn)
@@ -785,12 +801,14 @@ func _build_case(just_opened := false) -> void:
 	var error := Label.new()
 	error.theme_type_variation = &"HintLabel"
 	error.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	error.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	error.visible = false
 	_list.add_child(error)
 
 	var dup_hint := Label.new()
 	dup_hint.theme_type_variation = &"HintLabel"
 	dup_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	dup_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dup_hint.text = tr("Дубликат: +%d гемов") % DATA.CASE_DUPLICATE_GEMS
 	_list.add_child(dup_hint)
 
@@ -815,9 +833,10 @@ func _build_case(just_opened := false) -> void:
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid.add_theme_constant_override("h_separation", 14)
-	grid.add_theme_constant_override("v_separation", 14)
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
 	_list.add_child(grid)
+	_cat_grids.append(grid)
 	for id: String in DATA.CASE_WEIGHTS:
 		grid.add_child(_case_cat_tile(DATA.cat(id), int(DATA.CASE_WEIGHTS[id]), Meta.is_cat_unlocked(id)))
 
@@ -829,7 +848,7 @@ func _case_cat_tile(cat: Dictionary, chance: int, unlocked: bool) -> PanelContai
 	var tile := PanelContainer.new()
 	tile.name = "CaseCat_" + String(cat.get("id", ""))
 	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tile.theme_type_variation = &"CafeCardSage" if unlocked else &"CafeCard"
+	tile.theme_type_variation = &"SoftCardSage" if unlocked else &"SoftCard"
 
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 6)
@@ -846,7 +865,7 @@ func _case_cat_tile(cat: Dictionary, chance: int, unlocked: bool) -> PanelContai
 	header.add_child(stars)
 
 	var odds_pill := PanelContainer.new()
-	odds_pill.theme_type_variation = &"HoneyPill"
+	odds_pill.theme_type_variation = &"HoneyChip"
 	header.add_child(odds_pill)
 
 	var odds := Label.new()
@@ -859,7 +878,7 @@ func _case_cat_tile(cat: Dictionary, chance: int, unlocked: bool) -> PanelContai
 	var slot := PanelContainer.new()
 	slot.custom_minimum_size = Vector2(92, 92)
 	slot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	slot.theme_type_variation = &"PortraitSlotSage" if unlocked else &"PortraitSlot"
+	slot.theme_type_variation = &"LightWellSage" if unlocked else &"LightWell"
 	col.add_child(slot)
 
 	var cat_tex := ART.cat_texture(String(cat.get("id", "")))
@@ -1020,6 +1039,7 @@ func _build_cats() -> void:
 	count_lbl.theme_type_variation = &"HeaderLabel"
 	count_lbl.add_theme_font_size_override("font_size", 19)
 	count_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	count_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	count_lbl.text = tr("Коллекция: %d / %d") % [Meta.cat_count(), DATA.CATS.size()]
 	sum_row.add_child(count_lbl)
 

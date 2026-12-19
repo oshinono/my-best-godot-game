@@ -167,6 +167,10 @@ func toast(message: String, kind := "info", icon: Texture2D = null) -> void:
 	label.theme_type_variation = &"ToastLabel"
 	label.text = tr(message)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var max_w := maxf(160.0, get_viewport().get_visible_rect().size.x - ins.x - ins.z - 128.0)
+	if label.get_combined_minimum_size().x > max_w:
+		label.custom_minimum_size.x = max_w
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	row.add_child(label)
 
 	wrap.modulate.a = 0.0

@@ -20,20 +20,20 @@ theme_type_variation = &"OrderSurface"
 
 [node name="ItemsRow" type="HBoxContainer" parent="Card"]
 layout_mode = 1
-anchor_left = 0.08
-anchor_top = 0.10
-anchor_right = 0.92
-anchor_bottom = 0.58
+anchor_left = 0.05
+anchor_top = 0.12
+anchor_right = 0.68
+anchor_bottom = 0.60
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 4
 alignment = 1
 
 [node name="Item1" type="TextureRect" parent="Card/ItemsRow"]
 unique_name_in_owner = true
 texture_filter = 4
-custom_minimum_size = Vector2(54, 54)
+custom_minimum_size = Vector2(48, 48)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
@@ -46,7 +46,7 @@ layout_mode = 2
 size_flags_vertical = 4
 theme_type_variation = &"HeaderLabel"
 theme_override_colors/font_color = Color(0.42, 0.259, 0.149, 1)
-theme_override_font_sizes/font_size = 24
+theme_override_font_sizes/font_size = 22
 text = "+"
 horizontal_alignment = 1
 vertical_alignment = 1
@@ -55,7 +55,7 @@ mouse_filter = 2
 [node name="Item2" type="TextureRect" parent="Card/ItemsRow"]
 unique_name_in_owner = true
 texture_filter = 4
-custom_minimum_size = Vector2(54, 54)
+custom_minimum_size = Vector2(48, 48)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
@@ -66,15 +66,17 @@ stretch_mode = 5
 unique_name_in_owner = true
 visible = false
 layout_mode = 1
-anchor_left = 0.16
+anchor_left = 0.10
 anchor_top = 0.60
-anchor_right = 0.84
+anchor_right = 0.90
 anchor_bottom = 0.92
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 1
 theme_type_variation = &"ServeButton"
 text = "Подать!"
+clip_text = true
+text_overrun_behavior = 3
 
 [node name="InfoRow" type="HBoxContainer" parent="Card"]
 unique_name_in_owner = true

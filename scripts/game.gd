@@ -29,6 +29,8 @@ const SAFE_AREA := preload("res://scripts/ui/safe_area.gd")
 const FX_LAYER := preload("res://scripts/ui/fx_layer.gd")
 ## Реклама, консент и покупки — дочерний узел (scripts/monetization.gd).
 const MONETIZATION := preload("res://scripts/monetization.gd")
+## Системный тач-скролл для всех ScrollContainer сцены (scripts/ui/touch_scroll.gd).
+const TOUCH_SCROLL := preload("res://scripts/ui/touch_scroll.gd")
 const COIN_ICON := preload("res://assets/ui/theme/icon_coin.png")
 const GEM_ICON := preload("res://assets/ui/theme/icon_gem.png")
 ## Размер летящей монеты в UI.
@@ -96,6 +98,8 @@ const BOSS_SHEET := "res://assets/ui/onboarding/boss_sheet.webp"
 func _ready() -> void:
 	# «Назад» на Android закрывает верхний экран, а не всю игру (_on_back).
 	get_tree().quit_on_go_back = false
+	# Один установщик: сам подключает скроллер к каждому списку, и к будущим тоже.
+	add_child(TOUCH_SCROLL.new(), false, Node.INTERNAL_MODE_BACK)
 	SELFTEST.reset_log()
 	SELFTEST.log_step("ready: start")
 	SaveManager.ensure_loaded()
