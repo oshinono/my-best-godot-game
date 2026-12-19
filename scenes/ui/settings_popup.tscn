@@ -38,7 +38,7 @@ theme_type_variation = &"PopupFrame"
 
 [node name="Box" type="VBoxContainer" parent="Safe/Center/Panel"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 14
 
 [node name="Header" type="HBoxContainer" parent="Safe/Center/Panel/Box"]
 layout_mode = 2
@@ -46,11 +46,12 @@ theme_override_constants/separation = 10
 
 [node name="DevTools" type="Button" parent="Safe/Center/Panel/Box/Header"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(56, 58)
+custom_minimum_size = Vector2(56, 54)
 layout_mode = 2
 size_flags_vertical = 4
-theme_type_variation = &"SquareButton"
-text = "🔧"
+theme_type_variation = &"CompactSecondary"
+theme_override_font_sizes/font_size = 15
+text = "DEV"
 
 [node name="Spacer" type="Control" parent="Safe/Center/Panel/Box/Header"]
 unique_name_in_owner = true
@@ -98,7 +99,7 @@ theme_override_constants/separation = 12
 
 [node name="LanguageCard" type="PanelContainer" parent="Safe/Center/Panel/Box/Paper/Scroll/Body"]
 layout_mode = 2
-theme_type_variation = &"CafeCard"
+theme_type_variation = &"SoftCard"
 
 [node name="LanguageRow" type="HBoxContainer" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/LanguageCard"]
 layout_mode = 2
@@ -106,38 +107,109 @@ theme_override_constants/separation = 12
 
 [node name="LanguageLabel" type="Label" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/LanguageCard/LanguageRow"]
 layout_mode = 2
+size_flags_horizontal = 3
 size_flags_vertical = 4
 theme_type_variation = &"HeaderLabel"
-theme_override_font_sizes/font_size = 21
+theme_override_font_sizes/font_size = 20
 text = "Язык"
 
 [node name="Language" type="OptionButton" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/LanguageCard/LanguageRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 58)
+custom_minimum_size = Vector2(210, 50)
 layout_mode = 2
-size_flags_horizontal = 3
-theme_type_variation = &"SecondaryButton"
+size_flags_vertical = 4
+theme_type_variation = &"CompactSecondary"
 alignment = 1
 
 [node name="Sound" type="Button" parent="Safe/Center/Panel/Box/Paper/Scroll/Body"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 62)
+visible = false
+custom_minimum_size = Vector2(0, 56)
 layout_mode = 2
 theme_type_variation = &"SecondaryButton"
 toggle_mode = true
 text = "Звук"
 
-[node name="Vibration" type="Button" parent="Safe/Center/Panel/Box/Paper/Scroll/Body"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 62)
+[node name="VibrationCard" type="PanelContainer" parent="Safe/Center/Panel/Box/Paper/Scroll/Body"]
 layout_mode = 2
-theme_type_variation = &"SuccessButton"
-toggle_mode = true
-text = "Вибрация: Вкл"
+theme_type_variation = &"SoftCard"
 
-[node name="Tour" type="Button" parent="Safe/Center/Panel/Box/Paper/Scroll/Body"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 62)
+[node name="Row" type="HBoxContainer" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/VibrationCard"]
 layout_mode = 2
-theme_type_variation = &"PrimaryButton"
-text = "Повторить обучение"
+theme_override_constants/separation = 12
+
+[node name="Texts" type="VBoxContainer" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/VibrationCard/Row"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_override_constants/separation = 2
+
+[node name="Title" type="Label" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/VibrationCard/Row/Texts"]
+layout_mode = 2
+theme_type_variation = &"HeaderLabel"
+theme_override_font_sizes/font_size = 20
+text = "Вибрация"
+
+[node name="Desc" type="Label" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/VibrationCard/Row/Texts"]
+layout_mode = 2
+theme_type_variation = &"HintLabel"
+theme_override_font_sizes/font_size = 14
+text = "Отклик при касаниях и слияниях"
+autowrap_mode = 3
+
+[node name="Vibration" type="Button" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/VibrationCard/Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(126, 48)
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"CompactSuccess"
+toggle_mode = true
+text = "Вкл"
+
+[node name="TourCard" type="PanelContainer" parent="Safe/Center/Panel/Box/Paper/Scroll/Body"]
+layout_mode = 2
+theme_type_variation = &"SoftCard"
+
+[node name="Row" type="HBoxContainer" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/TourCard"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Texts" type="VBoxContainer" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/TourCard/Row"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_override_constants/separation = 2
+
+[node name="Title" type="Label" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/TourCard/Row/Texts"]
+layout_mode = 2
+theme_type_variation = &"HeaderLabel"
+theme_override_font_sizes/font_size = 20
+text = "Обучение"
+
+[node name="Desc" type="Label" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/TourCard/Row/Texts"]
+layout_mode = 2
+theme_type_variation = &"HintLabel"
+theme_override_font_sizes/font_size = 14
+text = "Показать подсказки с начала"
+autowrap_mode = 3
+
+[node name="Tour" type="Button" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/TourCard/Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(144, 48)
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"CompactPrimary"
+text = "Повторить"
+
+[node name="SummaryPill" type="PanelContainer" parent="Safe/Center/Panel/Box/Paper/Scroll/Body"]
+layout_mode = 2
+size_flags_horizontal = 4
+theme_type_variation = &"CreamChip"
+
+[node name="Summary" type="Label" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/SummaryPill"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"HintLabel"
+theme_override_font_sizes/font_size = 14
+text = "Sweetie Cat's Cafe"
+horizontal_alignment = 1

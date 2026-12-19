@@ -79,13 +79,6 @@ theme_type_variation = &"MenuPaper"
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="Hint" type="Label" parent="Safe/Center/Panel/Box/Paper/PaperBox"]
-layout_mode = 2
-theme_type_variation = &"HintLabel"
-text = "Сливай два одинаковых предмета — получишь следующий."
-horizontal_alignment = 1
-autowrap_mode = 3
-
 [node name="Scroll" type="ScrollContainer" parent="Safe/Center/Panel/Box/Paper/PaperBox"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -97,3 +90,10 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 12
+
+[node name="Hint" type="Label" parent="Safe/Center/Panel/Box/Paper/PaperBox"]
+layout_mode = 2
+theme_type_variation = &"HintLabel"
+text = "Сливай два одинаковых предмета — получишь следующий."
+horizontal_alignment = 1
+autowrap_mode = 3

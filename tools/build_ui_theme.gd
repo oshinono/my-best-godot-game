@@ -75,8 +75,8 @@ func _build_theme() -> void:
 	var t_slot := _tex("slot_recessed.png")
 
 	var btn_tm := Vector4(32, 16, 32, 20)
-	var btn_cm := Vector4(18, 8, 18, 12)
-	var btn_cm_sm := Vector4(12, 5, 12, 8)
+	var btn_cm := Vector4(22, 10, 22, 14)
+	var btn_cm_sm := Vector4(16, 7, 16, 10)
 
 	# --- Иллюстрированные кнопки (StyleBoxTexture) ---
 	_tex_button(theme, "PrimaryButton", 23, t_btn_honey, btn_tm, btn_cm, TEXT)
@@ -86,6 +86,34 @@ func _build_theme() -> void:
 	_tex_button(theme, "SmallButton", 19, t_btn_cream, btn_tm, btn_cm_sm, TEXT)
 	_tex_button(theme, "SquareButton", 22, t_btn_cream, btn_tm, Vector4(8, 6, 8, 8), TEXT)
 	_tex_button(theme, "DangerButton", 21, t_btn_terra, btn_tm, btn_cm, CREAM_TEXT, OUTLINE_DEEP, 3)
+
+	# Компактные кнопки для карточек, фильтров и компактных диалогов.
+	var cbtn_cm := Vector4(14, 6, 14, 9)
+	_tex_button(theme, "CompactPrimary", 18, t_btn_honey, btn_tm, cbtn_cm, TEXT)
+	_tex_button(theme, "CompactSuccess", 18, t_btn_sage, btn_tm, cbtn_cm, CREAM_TEXT, SAGE_OUTLINE, 3)
+	_tex_button(theme, "CompactSecondary", 18, t_btn_cream, btn_tm, cbtn_cm, TEXT)
+	_tex_button(theme, "CompactDanger", 18, t_btn_terra, btn_tm, cbtn_cm, CREAM_TEXT, OUTLINE_DEEP, 3)
+	theme.set_constant("icon_max_width", "CompactPrimary", 26)
+	theme.set_constant("icon_max_width", "CompactSuccess", 26)
+	theme.set_constant("icon_max_width", "CompactSecondary", 26)
+	theme.set_constant("icon_max_width", "CompactDanger", 26)
+
+	# Фильтр-чипы для каталогов (магазин мебели и др.).
+	theme.set_type_variation("FilterChip", "Button")
+	var fchip_off := _panel_box(Color("F7EEDB"), Color("C8A882"), 2, 18, Vector4(14, 6, 14, 7))
+	var fchip_hover := _panel_box(Color("FFF6E4"), WOOD_MID, 2, 18, Vector4(14, 6, 14, 7))
+	var fchip_on := _panel_box(HONEY, OUTLINE, 2, 18, Vector4(14, 6, 14, 7))
+	_apply_shadow(fchip_on, Color("3E241426"), 3, Vector2(0, 2))
+	theme.set_stylebox("normal", "FilterChip", fchip_off)
+	theme.set_stylebox("hover", "FilterChip", fchip_hover)
+	theme.set_stylebox("pressed", "FilterChip", fchip_on)
+	theme.set_stylebox("hover_pressed", "FilterChip", fchip_on)
+	theme.set_stylebox("disabled", "FilterChip", fchip_off)
+	theme.set_stylebox("focus", "FilterChip", StyleBoxEmpty.new())
+	_button_text(theme, "FilterChip", 17, MUTED)
+	theme.set_color("font_hover_color", "FilterChip", TEXT)
+	theme.set_color("font_pressed_color", "FilterChip", TEXT)
+	theme.set_color("font_hover_pressed_color", "FilterChip", TEXT)
 
 	# Шалфейная кнопка «Активен» (в disabled остаётся сочной зелёной).
 	theme.set_type_variation("GeneratorButton", "Button")
@@ -122,15 +150,15 @@ func _build_theme() -> void:
 	theme.set_color("font_disabled_color", "TabButton", Color("E8D5BC88"))
 
 	# --- Иллюстрированные поверхности (StyleBoxTexture) ---
-	var popup_box := _nine(t_popup, Vector4(68, 66, 68, 44), Vector4(30, 32, 30, 30))
+	var popup_box := _nine(t_popup, Vector4(68, 66, 68, 44), Vector4(32, 30, 32, 30))
 	var card_tm := Vector4(22, 22, 22, 24)
-	var card_cream := _nine(t_card_cream, card_tm, Vector4(14, 12, 14, 14))
-	var card_gold := _nine(t_card_gold, card_tm, Vector4(14, 12, 14, 14))
-	var card_sage := _nine(t_card_sage, card_tm, Vector4(14, 12, 14, 14))
+	var card_cream := _nine(t_card_cream, card_tm, Vector4(18, 16, 18, 18))
+	var card_gold := _nine(t_card_gold, card_tm, Vector4(18, 16, 18, 18))
+	var card_sage := _nine(t_card_sage, card_tm, Vector4(18, 16, 18, 18))
 	var card_muted := card_cream.duplicate() as StyleBoxTexture
 	card_muted.modulate_color = Color(0.86, 0.81, 0.74, 0.92)
-	var action_box := _nine(t_card_cream, card_tm, Vector4(16, 14, 16, 16))
-	var slot_box := _nine(t_slot, card_tm, Vector4(10, 10, 10, 10))
+	var action_box := _nine(t_card_cream, card_tm, Vector4(20, 18, 20, 20))
+	var slot_box := _nine(t_slot, card_tm, Vector4(12, 12, 12, 12))
 	var slot_gold := slot_box.duplicate() as StyleBoxTexture
 	slot_gold.modulate_color = Color(1.06, 0.98, 0.84)
 	var slot_sage := slot_box.duplicate() as StyleBoxTexture
@@ -144,15 +172,50 @@ func _build_theme() -> void:
 	var chip_box := _nine(t_card_cream, card_tm, Vector4(8, 6, 8, 8))
 	var chip_sel := _nine(t_card_gold, card_tm, Vector4(8, 6, 8, 8))
 
-	var pill_cream := _panel_box(CREAM_WARM, WOOD_LIGHT, 2, 14, Vector4(10, 3, 10, 4))
-	var pill_sage := _panel_box(Color("EBF4E2"), SAGE, 2, 14, Vector4(10, 3, 10, 4))
-	var pill_honey := _panel_box(Color("FFF0C9"), HONEY, 2, 14, Vector4(10, 3, 10, 4))
+	var pill_cream := _panel_box(CREAM_WARM, WOOD_LIGHT, 2, 14, Vector4(12, 4, 12, 5))
+	var pill_sage := _panel_box(Color("EBF4E2"), SAGE, 2, 14, Vector4(12, 4, 12, 5))
+	var pill_honey := _panel_box(Color("FFF0C9"), HONEY, 2, 14, Vector4(12, 4, 12, 5))
 	# Компактный бейдж для 1–2 цифр (уровни цепочек), чтобы не сжимать 9-patch WoodPill.
 	var pill_level := _panel_box(Color("6B4226"), OUTLINE_DEEP, 2, 14, Vector4(12, 3, 12, 4))
+
+	# Новые воздушные карточки и поверхности для перевёрстанных экранов:
+	# без тяжёлой двойной деревянной обводки и без сплющенных 9-patch углов.
+	var soft_card := _panel_box(Color("FFFBF2"), Color("CFAF88"), 2, 20, Vector4(16, 14, 16, 14))
+	_apply_shadow(soft_card, Color("3E241418"), 4, Vector2(0, 2))
+	var soft_card_gold := _panel_box(Color("FFF7DF"), Color("DF9D2D"), 3, 20, Vector4(16, 14, 16, 14))
+	_apply_shadow(soft_card_gold, Color("C9861A28"), 5, Vector2(0, 2))
+	var soft_card_sage := _panel_box(Color("F1F8E9"), SAGE, 3, 20, Vector4(16, 14, 16, 14))
+	_apply_shadow(soft_card_sage, Color("4D782A20"), 4, Vector2(0, 2))
+	var soft_card_muted := _panel_box(Color("F0E5D4"), Color("CBB59B"), 2, 20, Vector4(16, 14, 16, 14))
+
+	var light_well := _panel_box(Color("F3E6D1"), Color("DAC09D"), 2, 16, Vector4(8, 8, 8, 8))
+	var light_well_gold := _panel_box(Color("FDEEC6"), Color("DF9D2D"), 2, 16, Vector4(8, 8, 8, 8))
+	var light_well_sage := _panel_box(Color("E4F2D7"), Color("7EAA57"), 2, 16, Vector4(8, 8, 8, 8))
+
+	var warm_badge := _panel_box(Color("5D351C"), OUTLINE_DEEP, 2, 20, Vector4(14, 6, 14, 7))
+	_apply_shadow(warm_badge, Color("3E24142E"), 3, Vector2(0, 2))
+	var cafe_float := _panel_box(Color("4D2B16E6"), Color("C28552"), 2, 24, Vector4(16, 8, 16, 9))
+	_apply_shadow(cafe_float, Color("2B150A3D"), 6, Vector2(0, 3))
+	var hero_frame := _panel_box(Color("5E371E"), OUTLINE, 3, 20, Vector4(4, 4, 4, 4))
+	_apply_shadow(hero_frame, Color("3E241428"), 5, Vector2(0, 3))
+	var action_sheet := _panel_box(Color("FFF9EE"), Color("6E4224"), 3, 24, Vector4(20, 16, 20, 18))
+	_apply_shadow(action_sheet, Color("2B150A48"), 10, Vector2(0, 5))
+
+	var chip_sage := _panel_box(Color("E8F3DC"), SAGE, 2, 14, Vector4(10, 3, 10, 4))
+	var chip_honey := _panel_box(Color("FFF0C6"), HONEY, 2, 14, Vector4(10, 3, 10, 4))
+	var chip_cream := _panel_box(Color("F3E7D3"), Color("C9AB86"), 2, 14, Vector4(10, 3, 10, 4))
+	var chip_terra := _panel_box(Color("FCEAE2"), TERRACOTTA, 2, 14, Vector4(10, 3, 10, 4))
+
+	# Более аккуратные чипы инвентаря в изо-кофейне.
+	var inv_chip := _panel_box(Color("FFF9EE"), Color("B88B5D"), 2, 16, Vector4(6, 5, 6, 5))
+	_apply_shadow(inv_chip, Color("3E241424"), 3, Vector2(0, 2))
+	var inv_chip_sel := _panel_box(Color("FFF3CF"), HONEY, 3, 16, Vector4(6, 5, 6, 5))
+	_apply_shadow(inv_chip_sel, Color("C9861A36"), 4, Vector2(0, 2))
 
 	for spec: Array in [
 		["PopupFrame", "PanelContainer", popup_box],
 		["ActionFrame", "PanelContainer", action_box],
+		["ActionSheet", "PanelContainer", action_sheet],
 		# popup_frame.png уже содержит нарисованный кремовый лист, поэтому MenuPaper прозрачный.
 		["MenuPaper", "PanelContainer", StyleBoxEmpty.new()],
 		["Signboard", "PanelContainer", sign_box],
@@ -162,6 +225,20 @@ func _build_theme() -> void:
 		["CafeCardGold", "PanelContainer", card_gold],
 		["CafeCardSage", "PanelContainer", card_sage],
 		["CafeCardMuted", "PanelContainer", card_muted],
+		["SoftCard", "PanelContainer", soft_card],
+		["SoftCardGold", "PanelContainer", soft_card_gold],
+		["SoftCardSage", "PanelContainer", soft_card_sage],
+		["SoftCardMuted", "PanelContainer", soft_card_muted],
+		["LightWell", "PanelContainer", light_well],
+		["LightWellGold", "PanelContainer", light_well_gold],
+		["LightWellSage", "PanelContainer", light_well_sage],
+		["WarmBadge", "PanelContainer", warm_badge],
+		["CafeFloatBar", "PanelContainer", cafe_float],
+		["HeroFrame", "PanelContainer", hero_frame],
+		["SageChip", "PanelContainer", chip_sage],
+		["HoneyChip", "PanelContainer", chip_honey],
+		["CreamChip", "PanelContainer", chip_cream],
+		["TerraChip", "PanelContainer", chip_terra],
 		["ItemSlot", "PanelContainer", slot_box],
 		["PortraitSlot", "PanelContainer", slot_box],
 		["PortraitSlotGold", "PanelContainer", slot_gold],
@@ -175,20 +252,20 @@ func _build_theme() -> void:
 		["ListCard", "PanelContainer", card_cream],
 		["HeroCard", "PanelContainer", card_gold],
 		["HighlightCard", "PanelContainer", card_gold],
-		["PackCard", "PanelContainer", card_cream],
+		["PackCard", "PanelContainer", soft_card],
 		["InfoPill", "PanelContainer", pill_cream],
 		["PassTrack", "PanelContainer", pass_track],
 		["CatBubble", "PanelContainer", card_cream],
-		["CatCardNormal", "PanelContainer", card_cream],
-		["CatCardRare", "PanelContainer", card_gold],
-		["CatCardActive", "PanelContainer", card_sage],
-		["CatCardRareActive", "PanelContainer", card_sage],
+		["CatCardNormal", "PanelContainer", soft_card],
+		["CatCardRare", "PanelContainer", soft_card_gold],
+		["CatCardActive", "PanelContainer", soft_card_sage],
+		["CatCardRareActive", "PanelContainer", soft_card_sage],
 		["BottomBar", "PanelContainer", card_cream],
 		["CafeTopBar", "PanelContainer", sign_box],
-		["CoinCounter", "PanelContainer", pill_wood],
+		["CoinCounter", "PanelContainer", warm_badge],
 		["RewardSurface", "Panel", card_cream],
-		["Chip", "PanelContainer", chip_box],
-		["ChipSelected", "PanelContainer", chip_sel],
+		["Chip", "PanelContainer", inv_chip],
+		["ChipSelected", "PanelContainer", inv_chip_sel],
 	]:
 		theme.set_type_variation(spec[0], spec[1])
 		theme.set_stylebox("panel", spec[0], spec[2])
@@ -404,7 +481,7 @@ func _button_text(theme: Theme, variation: String, size: int, color := TEXT,
 	for state in ["font_color", "font_hover_color", "font_pressed_color",
 			"font_hover_pressed_color", "font_focus_color"]:
 		theme.set_color(state, variation, color)
-	theme.set_color("font_disabled_color", variation, Color(TEXT, 0.72))
+	theme.set_color("font_disabled_color", variation, Color(color, 0.78))
 	if outline_size > 0:
 		theme.set_color("font_outline_color", variation, outline_color)
 		theme.set_constant("outline_size", variation, outline_size)

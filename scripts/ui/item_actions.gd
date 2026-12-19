@@ -45,7 +45,7 @@ func open(title: String, hint: String, price: int, anchor: Rect2) -> void:
 	_is_bubble = false
 	_confirm_sell = false
 	var sell := %Sell as Button
-	sell.theme_type_variation = &"DangerButton"
+	sell.theme_type_variation = &"CompactDanger"
 	sell.text = tr("Продать за %d") % price
 	sell.icon = COIN_ICON
 	sell.disabled = false
@@ -58,7 +58,7 @@ func open_bubble(title: String, hint: String, gems: int, affordable: bool, ancho
 	_is_bubble = true
 	_confirm_sell = false
 	var sell := %Sell as Button
-	sell.theme_type_variation = &"PrimaryButton"
+	sell.theme_type_variation = &"CompactPrimary"
 	sell.text = tr("Забрать за %d") % gems
 	sell.icon = GEM_ICON
 	sell.disabled = not affordable

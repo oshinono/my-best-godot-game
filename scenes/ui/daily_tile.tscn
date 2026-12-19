@@ -3,9 +3,9 @@
 [ext_resource type="Script" path="res://scripts/ui/daily_tile.gd" id="1_r"]
 
 [node name="DailyTile" type="PanelContainer"]
-custom_minimum_size = Vector2(126, 152)
+custom_minimum_size = Vector2(148, 168)
 size_flags_horizontal = 3
-theme_type_variation = &"CafeCard"
+theme_type_variation = &"SoftCard"
 script = ExtResource("1_r")
 
 [node name="Box" type="VBoxContainer" parent="."]
@@ -16,21 +16,22 @@ alignment = 1
 [node name="HeaderPill" type="PanelContainer" parent="Box"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"CreamPill"
+size_flags_horizontal = 4
+theme_type_variation = &"CreamChip"
 
 [node name="Caption" type="Label" parent="Box/HeaderPill"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"HintLabel"
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 15
 horizontal_alignment = 1
 
 [node name="Card" type="PanelContainer" parent="Box"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(68, 68)
+custom_minimum_size = Vector2(72, 72)
 layout_mode = 2
 size_flags_horizontal = 4
-theme_type_variation = &"ItemSlot"
+theme_type_variation = &"LightWell"
 
 [node name="Icon" type="TextureRect" parent="Box/Card"]
 unique_name_in_owner = true
@@ -51,5 +52,12 @@ vertical_alignment = 1
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"HeaderLabel"
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 21
+horizontal_alignment = 1
+
+[node name="Kind" type="Label" parent="Box"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"HintLabel"
+theme_override_font_sizes/font_size = 14
 horizontal_alignment = 1

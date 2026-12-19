@@ -71,31 +71,57 @@ size_flags_vertical = 4
 theme_type_variation = &"CloseButton"
 accessibility_name = "Закрыть"
 
-[node name="CoinsPill" type="PanelContainer" parent="Safe/Center/Panel/Box"]
-custom_minimum_size = Vector2(128, 46)
+[node name="StatusRow" type="HBoxContainer" parent="Safe/Center/Panel/Box"]
 layout_mode = 2
-size_flags_horizontal = 4
-theme_type_variation = &"WoodPill"
+theme_override_constants/separation = 10
 
-[node name="CoinsRow" type="HBoxContainer" parent="Safe/Center/Panel/Box/CoinsPill"]
+[node name="CoinsPill" type="PanelContainer" parent="Safe/Center/Panel/Box/StatusRow"]
+custom_minimum_size = Vector2(124, 42)
 layout_mode = 2
-alignment = 1
+theme_type_variation = &"WarmBadge"
+
+[node name="CoinsRow" type="HBoxContainer" parent="Safe/Center/Panel/Box/StatusRow/CoinsPill"]
+layout_mode = 2
 theme_override_constants/separation = 8
+alignment = 1
 
-[node name="CoinIcon" type="TextureRect" parent="Safe/Center/Panel/Box/CoinsPill/CoinsRow"]
-custom_minimum_size = Vector2(28, 28)
+[node name="CoinIcon" type="TextureRect" parent="Safe/Center/Panel/Box/StatusRow/CoinsPill/CoinsRow"]
+custom_minimum_size = Vector2(24, 24)
 layout_mode = 2
 size_flags_vertical = 4
 texture = ExtResource("2_coin")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="Coins" type="Label" parent="Safe/Center/Panel/Box/CoinsPill/CoinsRow"]
+[node name="Coins" type="Label" parent="Safe/Center/Panel/Box/StatusRow/CoinsPill/CoinsRow"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"WoodLabel"
 text = "0"
 vertical_alignment = 1
+
+[node name="ProgressSpacer" type="Control" parent="Safe/Center/Panel/Box/StatusRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="OwnedPill" type="PanelContainer" parent="Safe/Center/Panel/Box/StatusRow"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"CreamChip"
+
+[node name="OwnedLabel" type="Label" parent="Safe/Center/Panel/Box/StatusRow/OwnedPill"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"HintLabel"
+theme_override_font_sizes/font_size = 15
+text = "0 / 25"
+vertical_alignment = 1
+
+[node name="Filters" type="HBoxContainer" parent="Safe/Center/Panel/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
+alignment = 1
 
 [node name="Paper" type="PanelContainer" parent="Safe/Center/Panel/Box"]
 layout_mode = 2
@@ -116,7 +142,7 @@ horizontal_scroll_mode = 0
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 12
+theme_override_constants/separation = 14
 
 [node name="Hint" type="Label" parent="Safe/Center/Panel/Box/Paper/PaperBox"]
 layout_mode = 2

@@ -5,11 +5,17 @@
 [ext_resource type="Texture2D" path="res://assets/ui/theme/icon_coin_main.png" id="3_c"]
 [ext_resource type="Texture2D" path="res://assets/ui/kit/shop_awning.png" id="4_awning"]
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_clip"]
+bg_color = Color(1, 1, 1, 1)
+corner_radius_top_left = 16
+corner_radius_top_right = 16
+corner_radius_bottom_right = 16
+corner_radius_bottom_left = 16
+
 [node name="CurrencyShop" type="CanvasLayer"]
 layer = 6
 visible = false
 script = ExtResource("1_r")
-panel_height = 1040.0
 
 [node name="Dim" type="ColorRect" parent="."]
 layout_mode = 3
@@ -42,7 +48,7 @@ theme_type_variation = &"PopupFrame"
 
 [node name="Box" type="VBoxContainer" parent="Safe/Center/Panel"]
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 12
 
 [node name="Header" type="HBoxContainer" parent="Safe/Center/Panel/Box"]
 layout_mode = 2
@@ -74,46 +80,54 @@ size_flags_vertical = 4
 theme_type_variation = &"CloseButton"
 accessibility_name = "Закрыть"
 
-[node name="AwningHero" type="Control" parent="Safe/Center/Panel/Box"]
-custom_minimum_size = Vector2(0, 128)
+[node name="AwningFrame" type="PanelContainer" parent="Safe/Center/Panel/Box"]
 layout_mode = 2
+theme_type_variation = &"HeroFrame"
 
-[node name="AwningBg" type="TextureRect" parent="Safe/Center/Panel/Box/AwningHero"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
+[node name="AwningHero" type="PanelContainer" parent="Safe/Center/Panel/Box/AwningFrame"]
+clip_children = 2
+custom_minimum_size = Vector2(0, 118)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_clip")
+
+[node name="AwningBg" type="TextureRect" parent="Safe/Center/Panel/Box/AwningFrame/AwningHero"]
+layout_mode = 2
 mouse_filter = 2
 texture = ExtResource("4_awning")
 expand_mode = 1
 stretch_mode = 6
 
-[node name="WalletCenter" type="CenterContainer" parent="Safe/Center/Panel/Box/AwningHero"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_top = 34.0
-grow_horizontal = 2
-grow_vertical = 2
-
-[node name="WalletRow" type="HBoxContainer" parent="Safe/Center/Panel/Box/AwningHero/WalletCenter"]
+[node name="WalletCenter" type="CenterContainer" parent="Safe/Center/Panel/Box/AwningFrame/AwningHero"]
 layout_mode = 2
-theme_override_constants/separation = 12
 
-[node name="GemsPill" type="PanelContainer" parent="Safe/Center/Panel/Box/AwningHero/WalletCenter/WalletRow"]
-custom_minimum_size = Vector2(116, 44)
+[node name="WalletCol" type="VBoxContainer" parent="Safe/Center/Panel/Box/AwningFrame/AwningHero/WalletCenter"]
 layout_mode = 2
-theme_type_variation = &"WoodPill"
-
-[node name="Row" type="HBoxContainer" parent="Safe/Center/Panel/Box/AwningHero/WalletCenter/WalletRow/GemsPill"]
-layout_mode = 2
+theme_override_constants/separation = 6
 alignment = 1
-theme_override_constants/separation = 8
 
-[node name="GemsIcon" type="TextureRect" parent="Safe/Center/Panel/Box/AwningHero/WalletCenter/WalletRow/GemsPill/Row"]
+[node name="BalanceCaption" type="Label" parent="Safe/Center/Panel/Box/AwningFrame/AwningHero/WalletCenter/WalletCol"]
+layout_mode = 2
+theme_type_variation = &"WoodLabel"
+theme_override_font_sizes/font_size = 15
+text = "Ваш баланс"
+horizontal_alignment = 1
+
+[node name="WalletRow" type="HBoxContainer" parent="Safe/Center/Panel/Box/AwningFrame/AwningHero/WalletCenter/WalletCol"]
+layout_mode = 2
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="GemsPill" type="PanelContainer" parent="Safe/Center/Panel/Box/AwningFrame/AwningHero/WalletCenter/WalletCol/WalletRow"]
+custom_minimum_size = Vector2(124, 44)
+layout_mode = 2
+theme_type_variation = &"WarmBadge"
+
+[node name="Row" type="HBoxContainer" parent="Safe/Center/Panel/Box/AwningFrame/AwningHero/WalletCenter/WalletCol/WalletRow/GemsPill"]
+layout_mode = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="GemsIcon" type="TextureRect" parent="Safe/Center/Panel/Box/AwningFrame/AwningHero/WalletCenter/WalletCol/WalletRow/GemsPill/Row"]
 custom_minimum_size = Vector2(26, 26)
 layout_mode = 2
 size_flags_vertical = 4
@@ -121,24 +135,24 @@ texture = ExtResource("2_g")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="GemsValue" type="Label" parent="Safe/Center/Panel/Box/AwningHero/WalletCenter/WalletRow/GemsPill/Row"]
+[node name="GemsValue" type="Label" parent="Safe/Center/Panel/Box/AwningFrame/AwningHero/WalletCenter/WalletCol/WalletRow/GemsPill/Row"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"WoodLabel"
 text = "0"
 vertical_alignment = 1
 
-[node name="CoinsPill" type="PanelContainer" parent="Safe/Center/Panel/Box/AwningHero/WalletCenter/WalletRow"]
-custom_minimum_size = Vector2(116, 44)
+[node name="CoinsPill" type="PanelContainer" parent="Safe/Center/Panel/Box/AwningFrame/AwningHero/WalletCenter/WalletCol/WalletRow"]
+custom_minimum_size = Vector2(124, 44)
 layout_mode = 2
-theme_type_variation = &"WoodPill"
+theme_type_variation = &"WarmBadge"
 
-[node name="Row" type="HBoxContainer" parent="Safe/Center/Panel/Box/AwningHero/WalletCenter/WalletRow/CoinsPill"]
+[node name="Row" type="HBoxContainer" parent="Safe/Center/Panel/Box/AwningFrame/AwningHero/WalletCenter/WalletCol/WalletRow/CoinsPill"]
 layout_mode = 2
-alignment = 1
 theme_override_constants/separation = 8
+alignment = 1
 
-[node name="CoinsIcon" type="TextureRect" parent="Safe/Center/Panel/Box/AwningHero/WalletCenter/WalletRow/CoinsPill/Row"]
+[node name="CoinsIcon" type="TextureRect" parent="Safe/Center/Panel/Box/AwningFrame/AwningHero/WalletCenter/WalletCol/WalletRow/CoinsPill/Row"]
 custom_minimum_size = Vector2(26, 26)
 layout_mode = 2
 size_flags_vertical = 4
@@ -146,7 +160,7 @@ texture = ExtResource("3_c")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="CoinsValue" type="Label" parent="Safe/Center/Panel/Box/AwningHero/WalletCenter/WalletRow/CoinsPill/Row"]
+[node name="CoinsValue" type="Label" parent="Safe/Center/Panel/Box/AwningFrame/AwningHero/WalletCenter/WalletCol/WalletRow/CoinsPill/Row"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"WoodLabel"
@@ -192,13 +206,6 @@ toggle_mode = true
 text = "Монеты"
 clip_text = true
 
-[node name="Hint" type="Label" parent="Safe/Center/Panel/Box"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"HintLabel"
-horizontal_alignment = 1
-autowrap_mode = 3
-
 [node name="Scroll" type="ScrollContainer" parent="Safe/Center/Panel/Box"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -209,4 +216,11 @@ horizontal_scroll_mode = 0
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 14
+theme_override_constants/separation = 12
+
+[node name="Hint" type="Label" parent="Safe/Center/Panel/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"HintLabel"
+horizontal_alignment = 1
+autowrap_mode = 3

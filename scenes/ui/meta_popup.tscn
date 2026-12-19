@@ -41,7 +41,7 @@ theme_type_variation = &"PopupFrame"
 
 [node name="Box" type="VBoxContainer" parent="Safe/Center/Panel"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 16
 
 [node name="Header" type="HBoxContainer" parent="Safe/Center/Panel/Box"]
 layout_mode = 2
@@ -122,4 +122,4 @@ horizontal_scroll_mode = 0
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 14
+theme_override_constants/separation = 16

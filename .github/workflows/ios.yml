@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
+    paths-ignore:
+      - "sidestore.json"
   workflow_dispatch:
     inputs:
       strict_free_signing:
@@ -99,20 +101,36 @@ jobs:
           mkdir -p Payload
           cp -R build/app.xcarchive/Products/Applications/*.app Payload/
           APP=$(ls -d Payload/*.app | head -n1)
+          # Уникальная возрастающая версия на каждую сборку — без этого SideStore не увидит обновление.
+          BUILD_VER="${GITHUB_RUN_NUMBER}"
+          SHORT_VER="1.0.${GITHUB_RUN_NUMBER}"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            TAG_VER="${GITHUB_REF_NAME#v}"
+            if [[ "$TAG_VER" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
+              SHORT_VER="$TAG_VER"
+            fi
+          fi
           plutil -replace CFBundleDisplayName -string "Cat’s Cafe" "$APP/Info.plist"
+          plutil -replace CFBundleShortVersionString -string "$SHORT_VER" "$APP/Info.plist"
+          plutil -replace CFBundleVersion -string "$BUILD_VER" "$APP/Info.plist"
           echo "Бандл: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")"
           echo "Версия: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist") ($(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist"))"
           zip -qr ${PROJECT_NAME}.ipa Payload
           unzip -tq "${PROJECT_NAME}.ipa"
           unzip -p "${PROJECT_NAME}.ipa" "$APP/Info.plist" > "$RUNNER_TEMP/ipa-Info.plist"
           test "$(plutil -extract CFBundleDisplayName raw "$RUNNER_TEMP/ipa-Info.plist")" = "Cat’s Cafe"
+          IPA_SIZE=$(stat -f%z "${PROJECT_NAME}.ipa")
+          echo "IPA_SHORT_VERSION=$SHORT_VER" >> $GITHUB_ENV
+          echo "IPA_BUILD_VERSION=$BUILD_VER" >> $GITHUB_ENV
+          echo "IPA_SIZE=$IPA_SIZE" >> $GITHUB_ENV
 
       - name: Publish IPA to GitHub Releases
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="ios-build-$GITHUB_RUN_ID"
-          FLAGS=(--prerelease --title "iOS build $GITHUB_RUN_NUMBER")
+          FLAGS=(--prerelease --title "iOS build $GITHUB_RUN_NUMBER (v${IPA_SHORT_VERSION})")
           if [ "$GITHUB_REF_TYPE" = tag ]; then
             TAG="$GITHUB_REF_NAME"
             FLAGS=(--verify-tag --title "$TAG")
@@ -122,9 +140,10 @@ jobs:
             gh release upload "$TAG" "$IPA" --clobber
           else
             gh release create "$TAG" "$IPA" "${FLAGS[@]}" --target "$GITHUB_SHA" \
-              --notes "Unsigned iOS build. Sign before installing (e.g. Sideloadly)."
+              --notes "Unsigned iOS build v${IPA_SHORT_VERSION} (build ${IPA_BUILD_VERSION}). Sign before installing (SideStore / Sideloadly)."
           fi
           echo "RELEASE_URL=$(gh release view "$TAG" --json url -q .url)" >> $GITHUB_ENV
+          echo "IPA_DOWNLOAD_URL=https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${IPA}" >> $GITHUB_ENV
 
       - name: Send IPA to Telegram
         continue-on-error: true
@@ -178,3 +197,26 @@ jobs:
           name: ${{ env.PROJECT_NAME }}-ipa
           path: ${{ env.PROJECT_NAME }}.ipa
           if-no-files-found: error
+
+      - name: Update SideStore source (sidestore.json)
+        if: always() && steps.publish.outcome == 'success' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
+        run: |
+          COMMIT_MSG=$(git log -1 --pretty=%s)
+          NOTES="Build #${GITHUB_RUN_NUMBER} (${GITHUB_SHA:0:7}): ${COMMIT_MSG}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          git checkout -B main origin/main
+          python3 tools/update_sidestore_source.py \
+            --source sidestore.json \
+            --version "$IPA_SHORT_VERSION" \
+            --build-version "$IPA_BUILD_VERSION" \
+            --download-url "$IPA_DOWNLOAD_URL" \
+            --size "$IPA_SIZE" \
+            --notes "$NOTES"
+          git add sidestore.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: update sidestore.json to v${IPA_SHORT_VERSION} [skip ci]"
+            git pull --rebase origin main
+            git push origin main
+          fi

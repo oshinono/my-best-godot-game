@@ -15,13 +15,13 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.16, 0.09, 0.05, 0.68)
+color = Color(0.16, 0.09, 0.05, 0.56)
 
 [node name="Card" type="PanelContainer" parent="Scrim"]
 unique_name_in_owner = true
 layout_mode = 0
 mouse_filter = 0
-theme_type_variation = &"ActionFrame"
+theme_type_variation = &"ActionSheet"
 
 [node name="Scroll" type="ScrollContainer" parent="Scrim/Card"]
 layout_mode = 2
@@ -32,33 +32,30 @@ scroll_deadzone = 12
 [node name="Rows" type="VBoxContainer" parent="Scrim/Card/Scroll"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 8
+theme_override_constants/separation = 12
 
 [node name="Header" type="HBoxContainer" parent="Scrim/Card/Scroll/Rows"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 10
 
 [node name="TitleSpacer" type="Control" parent="Scrim/Card/Scroll/Rows/Header"]
-custom_minimum_size = Vector2(46, 0)
+custom_minimum_size = Vector2(44, 0)
 layout_mode = 2
 
-[node name="Signboard" type="PanelContainer" parent="Scrim/Card/Scroll/Rows/Header"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_type_variation = &"Signboard"
-
-[node name="Title" type="Label" parent="Scrim/Card/Scroll/Rows/Header/Signboard"]
+[node name="Title" type="Label" parent="Scrim/Card/Scroll/Rows/Header"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"SignTitle"
-theme_override_font_sizes/font_size = 24
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_type_variation = &"HeaderLabel"
+theme_override_font_sizes/font_size = 23
 horizontal_alignment = 1
 vertical_alignment = 1
 text_overrun_behavior = 3
 
 [node name="Cancel" type="Button" parent="Scrim/Card/Scroll/Rows/Header"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(46, 46)
+custom_minimum_size = Vector2(44, 44)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 1
@@ -66,50 +63,48 @@ theme_type_variation = &"CloseButton"
 accessibility_name = "Закрыть"
 tooltip_text = "Закрыть"
 
-[node name="Paper" type="PanelContainer" parent="Scrim/Card/Scroll/Rows"]
+[node name="Divider" type="ColorRect" parent="Scrim/Card/Scroll/Rows"]
+custom_minimum_size = Vector2(0, 2)
 layout_mode = 2
-theme_type_variation = &"MenuPaper"
+color = Color(0.823529, 0.705882, 0.556863, 0.55)
 
-[node name="Body" type="VBoxContainer" parent="Scrim/Card/Scroll/Rows/Paper"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="Hint" type="Label" parent="Scrim/Card/Scroll/Rows/Paper/Body"]
+[node name="Hint" type="Label" parent="Scrim/Card/Scroll/Rows"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"HintLabel"
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 17
 horizontal_alignment = 1
 autowrap_mode = 3
 
-[node name="Buttons" type="HBoxContainer" parent="Scrim/Card/Scroll/Rows/Paper/Body"]
+[node name="Buttons" type="HBoxContainer" parent="Scrim/Card/Scroll/Rows"]
 layout_mode = 2
 theme_override_constants/separation = 10
 alignment = 1
 
-[node name="Sell" type="Button" parent="Scrim/Card/Scroll/Rows/Paper/Body/Buttons"]
+[node name="More" type="HBoxContainer" parent="Scrim/Card/Scroll/Rows/Buttons"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 62)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="Chain" type="Button" parent="Scrim/Card/Scroll/Rows/Buttons/More"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 56)
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 1
-theme_type_variation = &"DangerButton"
-text = "Продать"
-icon = ExtResource("2_emrfu")
+theme_type_variation = &"CompactSecondary"
+text = "Цепочка"
 clip_text = true
 
-[node name="More" type="HBoxContainer" parent="Scrim/Card/Scroll/Rows/Paper/Body"]
+[node name="Sell" type="Button" parent="Scrim/Card/Scroll/Rows/Buttons"]
 unique_name_in_owner = true
-layout_mode = 2
-theme_override_constants/separation = 10
-alignment = 1
-
-[node name="Chain" type="Button" parent="Scrim/Card/Scroll/Rows/Paper/Body/More"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 60)
+custom_minimum_size = Vector2(0, 56)
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 1
-theme_type_variation = &"SecondaryButton"
-text = "Цепочка"
+theme_type_variation = &"CompactDanger"
+text = "Продать"
+icon = ExtResource("2_emrfu")
 clip_text = true

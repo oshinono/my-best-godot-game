@@ -1176,22 +1176,24 @@ func _show_tour(step: String, message: String) -> void:
 	tour.layer = 12
 	add_child(tour)
 	var panel := PanelContainer.new()
-	panel.theme_type_variation = &"PopupFrame"
+	panel.theme_type_variation = &"ActionSheet"
 	tour.add_child(panel)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	panel.offset_left = -250
 	panel.offset_right = 250
-	var paper := PanelContainer.new()
-	paper.theme_type_variation = &"MenuPaper"
-	panel.add_child(paper)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
-	paper.add_child(box)
+	box.add_theme_constant_override("separation", 12)
+	panel.add_child(box)
 	var body := HBoxContainer.new()
+	body.add_theme_constant_override("separation", 12)
 	box.add_child(body)
 	if ResourceLoader.exists(BOSS_SHEET):
+		var well := PanelContainer.new()
+		well.custom_minimum_size = Vector2(82, 82)
+		well.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		well.theme_type_variation = &"LightWellGold"
+		body.add_child(well)
 		var portrait := TextureRect.new()
-		portrait.custom_minimum_size = Vector2(90, 90)
 		portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		var art := AtlasTexture.new()
@@ -1200,10 +1202,12 @@ func _show_tour(step: String, message: String) -> void:
 		var pose := 0 if step == "welcome" else 2 if step == "progress" else 1
 		art.region = Rect2(pose * side, 0, side, side)
 		portrait.texture = art
-		body.add_child(portrait)
+		well.add_child(portrait)
 	var label := Label.new()
 	label.theme_type_variation = &"BodyLabel"
+	label.add_theme_font_size_override("font_size", 19)
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.text = tr(message)
 	body.add_child(label)
@@ -1212,11 +1216,11 @@ func _show_tour(step: String, message: String) -> void:
 	box.add_child(row)
 	for skip in [false, true]:
 		var button := Button.new()
-		button.theme_type_variation = &"SecondaryButton" if skip else &"SuccessButton"
+		button.theme_type_variation = &"CompactSecondary" if skip else &"CompactSuccess"
 		button.text = tr("Пропустить обучение" if skip else "Понятно")
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		button.custom_minimum_size.y = 60
+		button.custom_minimum_size.y = 52
 		row.add_child(button)
 		button.pressed.connect(func() -> void:
 			var key := "tour_skipped" if skip else "tour_" + step

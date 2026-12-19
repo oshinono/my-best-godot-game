@@ -112,6 +112,14 @@ var values := {
 	"queue_patience_sec": 120.0,
 	"queue_perk_reward_mult": 1.3,
 	"queue_perk_energy_free_chance": 0.2,
+
+	# --- Живая кофейня / Jev System One ---
+	"jev_max_cafe_cats": 5,
+	"jev_decision_interval_sec": 4.2,
+	"jev_attention_threshold": 0.52,
+	"jev_vibe_cooldown_sec": 8.0,
+	"jev_bubble_duration_sec": 4.2,
+	"jev_pet_cooldown_sec": 1.2,
 }
 
 func _ready() -> void:

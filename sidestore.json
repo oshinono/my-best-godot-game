@@ -1,0 +1,49 @@
+{
+  "name": "Sweetie Cat's Cafe",
+  "identifier": "com.oshinoko.mygame.source",
+  "subtitle": "Cozy cat café merge game — direct iOS builds",
+  "description": "Automatic iOS builds of Sweetie Cat's Cafe published from GitHub Releases for SideStore / AltStore.",
+  "iconURL": "https://raw.githubusercontent.com/oshinono/my-best-godot-game/main/assets/icons/icon_1024.png",
+  "headerURL": "https://raw.githubusercontent.com/oshinono/my-best-godot-game/main/assets/backgrounds/loading_bg.png",
+  "website": "https://github.com/oshinono/my-best-godot-game",
+  "tintColor": "#E8A838",
+  "featuredApps": [
+    "com.oshinoko.mygame"
+  ],
+  "apps": [
+    {
+      "name": "Cat's Cafe",
+      "bundleIdentifier": "com.oshinoko.mygame",
+      "developerName": "oshinono",
+      "subtitle": "Cozy cat café merge game",
+      "localizedDescription": "Merge coffee, pastries, and flowers, serve cat guests, decorate your isometric café, and hang out with 13 AI-driven cats.",
+      "iconURL": "https://raw.githubusercontent.com/oshinono/my-best-godot-game/main/assets/icons/icon_1024.png",
+      "tintColor": "#E8A838",
+      "category": "games",
+      "screenshotURLs": [
+        "https://raw.githubusercontent.com/oshinono/my-best-godot-game/main/assets/backgrounds/main_cafe_scene.png"
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      },
+      "versions": [
+        {
+          "version": "1.0.0",
+          "buildVersion": "1",
+          "date": "2026-12-18T19:54:55Z",
+          "localizedDescription": "Initial SideStore source build (next push updates automatically via iOS CI).",
+          "downloadURL": "https://github.com/oshinono/my-best-godot-game/releases/download/ios-build-50375015542/SweetieCatsCafe.ipa",
+          "size": 43637068,
+          "minOSVersion": "15.0"
+        }
+      ],
+      "version": "1.0.0",
+      "versionDate": "2026-12-18T19:54:55Z",
+      "versionDescription": "Initial SideStore source build (next push updates automatically via iOS CI).",
+      "downloadURL": "https://github.com/oshinono/my-best-godot-game/releases/download/ios-build-50375015542/SweetieCatsCafe.ipa",
+      "size": 43637068
+    }
+  ],
+  "news": []
+}

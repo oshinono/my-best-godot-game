@@ -170,12 +170,20 @@ var _rebuild_queued := false
 var _item_nodes := {}
 var _cat_walkers: Array[Dictionary] = []
 var _cat_walk_timer := 0.0
+var _cat_decision_cursor := 0
 var _cat_bubble: PanelContainer
 var _cat_bubble_label: Label
 var _cat_bubble_owner := ""
 var _cat_bubble_time := 0.0
+var _cat_bubble_tween: Tween
+var _tapped_cat := ""
+var _vibe_button: Button
+var _vibe_cooldown := 0.0
+var _fx_particles: Array[Dictionary] = []
 const CAT_ART := preload("res://scripts/data/art.gd")
 const CAFE_DATA := preload("res://scripts/data/meta.gd")
+const JEV_DIALOGUE := preload("res://scripts/data/jev_dialogue.gd")
+const CAT_BASE_SCALE := Vector2(0.35, 0.35)
 
 
 func _ready() -> void:
@@ -216,6 +224,8 @@ func open() -> void:
 	_rebuild_bar()
 	_refresh_marks()
 	visible = true
+	_request_vibe_update(true)
+	_cat_walk_timer = maxf(0.0, float(Config.get_value("jev_decision_interval_sec")) - 0.8)
 
 
 func close() -> void:
@@ -289,10 +299,8 @@ func _build_floor() -> void:
 			room["tx"], room["ty"], room["w"], room["h"]
 		)
 		canvas.poly(polygon, Color(room["floor"]), center)
-		# Контур комнаты — читается как стена пола и отделяет Зал/Кухню/Террасу/Сад.
+		# Контур комнаты — читается как стена пола и отделяет зал от улицы.
 		canvas.line(polygon, COL_FLOOR_BORDER, 4.0, center, true)
-		canvas.text(String(room["name"]), center + Vector2(0, -ISO.TILE_H * 0.5), 34,
-			Color(0.35, 0.28, 0.20, 0.72))
 
 	_build_grid()
 	_draw_zone(canvas, DATA.AISLE, Color("b6a48cad"))
@@ -563,6 +571,17 @@ func _build_ui() -> void:
 	_buy_button.pressed.connect(func() -> void: shop_requested.emit())
 	_remove_button.pressed.connect(_on_remove_pressed)
 
+	# Бейдж «Уют» в правом слоте верхнего ряда рядом со счётчиком монет.
+	_vibe_button = Button.new()
+	_vibe_button.name = "VibeBadge"
+	_vibe_button.theme_type_variation = &"CompactPrimary"
+	_vibe_button.custom_minimum_size = Vector2(88, 48)
+	_vibe_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_vibe_button.text = "★ 2.5"
+	_vibe_button.pressed.connect(_on_vibe_badge_pressed)
+	_top.add_child(_vibe_button)
+	_refresh_vibe_badge(JevCafe.last_vibe())
+
 
 ## Высота панели инвентаря (вместе с нижней вставкой home-индикатора).
 func _bar_height() -> float:
@@ -712,92 +731,489 @@ func _rebuild_cats() -> void:
 		if is_instance_valid(walker.node):
 			walker.node.queue_free()
 	_cat_walkers.clear()
-	for i in range(mini(3, Meta.unlocked_cats.size())):
+	for fx in _fx_particles:
+		if is_instance_valid(fx.node):
+			fx.node.queue_free()
+	_fx_particles.clear()
+
+	var max_cats := int(Config.get_value("jev_max_cafe_cats"))
+	var walkable := _walkable_tiles()
+	var used_tiles: Dictionary = {}
+	var count := mini(max_cats, Meta.unlocked_cats.size())
+	for i in range(count):
 		var cat_id := String(Meta.unlocked_cats[i])
 		var texture := CAT_ART.cat_texture(cat_id)
 		if texture == null:
 			continue
+		var root := Node2D.new()
+		root.name = "CafeCat_" + cat_id
 		var sprite := Sprite2D.new()
-		sprite.name = "CafeCat_" + cat_id
+		sprite.name = "Sprite"
 		sprite.texture = texture
-		sprite.scale = Vector2(0.35, 0.35)
-		_item_layer.add_child(sprite)
-		var start := Vector2(2.0 + i * 2.0, 7.0)
-		sprite.position = ISO.tile_to_screen(start.x, start.y)
-		var cat_data := CAFE_DATA.cat(cat_id)
-		_cat_walkers.append({"node": sprite, "tile": start, "from": start, "to": start, "elapsed": 0.0, "duration": 1.8, "wait": randf_range(1.0, 4.0), "id": cat_id, "personality": String(cat_data.get("role", "Любопытный кот")), "history": [], "action": "wander", "rest": 0.0})
-	if not JevCafe.decision_ready.is_connected(_on_cat_decision):
-		JevCafe.decision_ready.connect(_on_cat_decision)
+		sprite.scale = CAT_BASE_SCALE
+		root.add_child(sprite)
+
+		# Интерактивный индикатор внимания (появляется, когда Jev wants_attention = true).
+		var badge := Label.new()
+		badge.name = "AttnBadge"
+		badge.text = "♥"
+		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		badge.add_theme_font_size_override("font_size", 24)
+		badge.add_theme_color_override("font_color", Color("E85D75"))
+		badge.add_theme_color_override("font_outline_color", Color("4E2F1A"))
+		badge.add_theme_constant_override("outline_size", 4)
+		badge.position = Vector2(-14, -74)
+		badge.visible = false
+		root.add_child(badge)
+
+		_item_layer.add_child(root)
+		var start_tile := _pick_spawn_tile(walkable, used_tiles, i)
+		used_tiles[start_tile] = true
+		var start := Vector2(start_tile)
+		root.position = ISO.tile_to_screen(start.x + 0.5, start.y + 0.5)
+		root.z_index = 100 + roundi(root.position.y)
+
+		_cat_walkers.append({
+			"id": cat_id,
+			"node": root,
+			"sprite": sprite,
+			"badge": badge,
+			"tile": start,
+			"path": [] as Array[Vector2i],
+			"step_from": start,
+			"step_to": start,
+			"step_t": 1.0,
+			"step_dur": 0.42,
+			"activity": "admire",
+			"rest": 0.0,
+			"wait": randf_range(0.5, 2.2) + float(i) * 0.6,
+			"mood": 2.2,
+			"last_spot": "",
+			"pet_count": 0,
+			"pet_cd": 0.0,
+			"wants_attention": false,
+			"recent_lines": [] as Array,
+			"fx_timer": 0.6,
+			"anim_phase": randf() * TAU,
+			"hop_timer": 0.0,
+		})
+
+	if not JevCafe.cat_decision_ready.is_connected(_on_cat_decision):
+		JevCafe.cat_decision_ready.connect(_on_cat_decision)
+	if not JevCafe.decor_reaction_ready.is_connected(_on_decor_reaction):
+		JevCafe.decor_reaction_ready.connect(_on_decor_reaction)
+	if not JevCafe.pet_reaction_ready.is_connected(_on_pet_reaction):
+		JevCafe.pet_reaction_ready.connect(_on_pet_reaction)
+	if not JevCafe.cafe_vibe_ready.is_connected(_on_cafe_vibe):
+		JevCafe.cafe_vibe_ready.connect(_on_cafe_vibe)
+
 	if _cat_bubble == null:
 		_cat_bubble = PanelContainer.new()
 		_cat_bubble.name = "CatThought"
 		_cat_bubble.theme_type_variation = &"CatBubble"
+		_cat_bubble.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_cat_bubble_label = Label.new()
 		_cat_bubble_label.theme_type_variation = &"HintLabel"
 		_cat_bubble_label.add_theme_color_override("font_color", Color("3E2414"))
 		_cat_bubble_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_cat_bubble_label.custom_minimum_size.x = 150
+		_cat_bubble_label.custom_minimum_size.x = 180
+		_cat_bubble_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_cat_bubble.add_child(_cat_bubble_label)
 		_cat_bubble.z_index = 2000
 		_cat_bubble.visible = false
 		add_child(_cat_bubble)
 
 
-func _cat_scene_objects() -> Array:
-	var objects: Array = []
-	for decor_id in Meta.placed:
-		var area := Meta.decor_area(String(decor_id))
-		var decor := CAFE_DATA.decor(String(decor_id))
-		objects.append({"id": String(decor_id), "name": String(decor.get("name", decor_id)), "kind": String(decor_id), "x": area.position.x, "y": area.position.y, "w": area.size.x, "h": area.size.y, "center_x": area.position.x + area.size.x / 2.0, "center_y": area.position.y + area.size.y / 2.0})
-	return objects
+func _is_walkable(tile: Vector2i) -> bool:
+	if CAFE_DATA.room_at(tile).is_empty():
+		return false
+	var decor_id := Meta.decor_at(tile)
+	return decor_id.is_empty() or decor_id == "rug"
 
 
-func _cat_places() -> Array:
-	var places: Array = []
+func _walkable_tiles() -> Array[Vector2i]:
+	var tiles: Array[Vector2i] = []
 	for y in range(10):
 		for x in range(12):
-			var tile := Vector2i(x, y)
-			if CAFE_DATA.room_at(tile).is_empty() or not Meta.decor_at(tile).is_empty():
-				continue
-			places.append({"tile": {"x": x, "y": y}})
-	return places
+			var t := Vector2i(x, y)
+			if _is_walkable(t):
+				tiles.append(t)
+	return tiles
 
 
-func _on_cat_decision(cat_id: String, action: String, target: Vector2i, object_id: String, reason: String, text: String) -> void:
-	for walker in _cat_walkers:
-		if walker.id == cat_id:
-			walker.from = walker.tile
-			walker.to = Vector2(target)
-			if not object_id.is_empty() and Meta.is_placed(object_id):
-				var area := Meta.decor_area(object_id)
-				var nearest := Vector2i(clampi(target.x, area.position.x - 1, area.end.x), clampi(target.y, area.position.y - 1, area.end.y))
-				if not area.has_point(nearest) and _cat_places().any(func(place: Dictionary) -> bool: return Vector2i(place.tile.x, place.tile.y) == nearest):
-					walker.to = Vector2(nearest)
-			walker.elapsed = 0.0
-			walker.duration = 1.8
-			walker.wait = 0.0
-			walker.action = action
-			walker.rest = -1.0 if action in ["sit", "nap", "inspect", "greet"] else 0.0
-			walker.wait = 10.0 if action == "wander" else 0.0
-			walker.reason = reason
-			walker.history.append({"action": action, "target": {"x": target.x, "y": target.y}, "object_id": object_id, "reason": reason, "line": text})
-			if walker.history.size() > 5:
-				walker.history.pop_front()
-			print("[JevCafe] applied cat=%s action=%s object=%s target=%s reason=%s" % [cat_id, action, object_id, walker.to, reason])
+func _pick_spawn_tile(walkable: Array[Vector2i], used: Dictionary, index: int) -> Vector2i:
+	var preferred := Vector2i(clampi(2 + index * 2, 1, 10), 7)
+	if _is_walkable(preferred) and not used.has(preferred):
+		return preferred
+	for t in walkable:
+		if not used.has(t):
+			return t
+	return Vector2i(6, 7)
+
+
+## BFS-поиск пути по сетке вокруг мебели (коты больше не проходят сквозь диваны).
+func _find_path(from_tile: Vector2i, to_tile: Vector2i) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if from_tile == to_tile:
+		return out
+	var queue: Array[Vector2i] = [from_tile]
+	var came_from: Dictionary = {from_tile: from_tile}
+	var best := from_tile
+	var best_dist := from_tile.distance_squared_to(to_tile)
+	var dirs: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+	var head := 0
+	while head < queue.size():
+		var cur := queue[head]
+		head += 1
+		if cur == to_tile:
+			best = cur
 			break
-	_on_cat_reply(cat_id, text)
+		for d in dirs:
+			var nxt := cur + d
+			if came_from.has(nxt) or not _is_walkable(nxt):
+				continue
+			came_from[nxt] = cur
+			queue.append(nxt)
+			var dist := nxt.distance_squared_to(to_tile)
+			if dist < best_dist:
+				best_dist = dist
+				best = nxt
+	if best == from_tile:
+		return out
+	var step := best
+	while step != from_tile:
+		out.append(step)
+		step = came_from[step]
+	out.reverse()
+	return out
 
 
-func _on_cat_reply(cat_id: String, text: String) -> void:
-	for walker in _cat_walkers:
-		if walker.id == cat_id and is_instance_valid(walker.node):
-			var reason := String(walker.get("reason", ""))
-			_cat_bubble_label.text = (reason + "\n" + text) if not reason.is_empty() else text
-			_cat_bubble_owner = cat_id
-			_cat_bubble_time = 4.0
-			_cat_bubble.visible = true
-			print("[JevCafe] bubble cat=%s line=%s" % [cat_id, text])
-			return
+func _adjacent_walkable(decor_id: String, from_tile: Vector2i) -> Vector2i:
+	if not Meta.is_placed(decor_id):
+		return from_tile
+	var area := Meta.decor_area(decor_id)
+	# На ковёр кот заходит прямо в центр.
+	if decor_id == "rug":
+		return area.position + area.size / 2
+	var candidates: Array[Vector2i] = []
+	for x in range(area.position.x - 1, area.end.x + 1):
+		for y in range(area.position.y - 1, area.end.y + 1):
+			var t := Vector2i(x, y)
+			if area.has_point(t):
+				continue
+			# Берём ортогональных соседей по периметру мебели.
+			var on_x := x >= area.position.x and x < area.end.x
+			var on_y := y >= area.position.y and y < area.end.y
+			if (on_x or on_y) and _is_walkable(t):
+				candidates.append(t)
+	if candidates.is_empty():
+		return from_tile
+	candidates.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return a.distance_squared_to(from_tile) < b.distance_squared_to(from_tile))
+	return candidates[0]
+
+
+func _active_cat_ids() -> Array:
+	var ids: Array = []
+	for w in _cat_walkers:
+		ids.append(String(w.id))
+	return ids
+
+
+func _find_walker(cat_id: String) -> Dictionary:
+	for w in _cat_walkers:
+		if String(w.id) == cat_id:
+			return w
+	return {}
+
+
+func _set_walker_destination(walker: Dictionary, dest: Vector2i) -> void:
+	var cur := Vector2i(roundi(walker.tile.x), roundi(walker.tile.y))
+	var path := _find_path(cur, dest)
+	walker.path = path
+	if not path.is_empty():
+		walker.step_from = walker.tile
+		walker.step_to = Vector2(path.pop_front())
+		walker.step_t = 0.0
+		walker.step_dur = 0.38
+		walker.rest = 0.0
+		walker.wait = 0.0
+	else:
+		walker.step_t = 1.0
+		walker.rest = 2.8
+
+
+func _request_cat_step(walker: Dictionary) -> void:
+	var placed: Array = []
+	for did in Meta.placed:
+		placed.append(String(did))
+	JevCafe.request_cat_decision(String(walker.id), {
+		"placed_ids": placed,
+		"peer_ids": _active_cat_ids(),
+		"last_spot": String(walker.last_spot),
+		"mood": float(walker.mood),
+		"pet_count": int(walker.pet_count),
+		"recent_lines": walker.recent_lines,
+	})
+
+
+func _on_cat_decision(decision: Dictionary) -> void:
+	var cat_id := String(decision.get("cat_id", ""))
+	var walker := _find_walker(cat_id)
+	if walker.is_empty() or not is_instance_valid(walker.node):
+		return
+
+	var cur := Vector2i(roundi(walker.tile.x), roundi(walker.tile.y))
+	var decor_id := String(decision.get("decor_id", ""))
+	var peer_id := String(decision.get("peer_id", ""))
+	var target_spot := String(decision.get("target_spot", "stroll_floor"))
+	var dest := cur
+
+	if not decor_id.is_empty() and Meta.is_placed(decor_id):
+		dest = _adjacent_walkable(decor_id, cur)
+	elif not peer_id.is_empty():
+		var peer := _find_walker(peer_id)
+		if not peer.is_empty():
+			var pt := Vector2i(roundi(peer.tile.x), roundi(peer.tile.y))
+			for shift in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				if _is_walkable(pt + shift):
+					dest = pt + shift
+					break
+	elif target_spot == "sunny_window":
+		var sun_tiles := [Vector2i(2, 1), Vector2i(5, 1), Vector2i(9, 1), Vector2i(1, 3)]
+		for st in sun_tiles:
+			if _is_walkable(st):
+				dest = st
+				break
+	else:
+		var walkable := _walkable_tiles()
+		if not walkable.is_empty():
+			dest = walkable[randi() % walkable.size()]
+
+	walker.activity = String(decision.get("activity", "admire"))
+	walker.mood = float(decision.get("mood", walker.mood))
+	walker.last_spot = target_spot
+	walker.wants_attention = bool(decision.get("wants_attention", false))
+	var badge := walker.badge as Label
+	if is_instance_valid(badge):
+		badge.visible = bool(walker.wants_attention)
+	_set_walker_destination(walker, dest)
+
+	var line := String(decision.get("line", ""))
+	if not line.is_empty():
+		_remember_line(walker, line)
+		# Показываем облачко, если сейчас никто другой не говорит или это внимание.
+		if _cat_bubble_time <= 0.4 or bool(walker.wants_attention):
+			_show_cat_bubble(cat_id, line, float(walker.mood))
+
+
+func _on_decor_reaction(reaction: Dictionary) -> void:
+	if not visible:
+		return
+	var cat_id := String(reaction.get("cat_id", ""))
+	var decor_id := String(reaction.get("decor_id", ""))
+	var walker := _find_walker(cat_id)
+	if walker.is_empty() or not is_instance_valid(walker.node):
+		return
+	var line := String(reaction.get("line", ""))
+	var impact := float(reaction.get("cozy_impact", 2.5))
+	var approves := bool(reaction.get("approves", true))
+	walker.mood = clampf((float(walker.mood) + impact) * 0.5, 0.5, 4.0)
+	walker.hop_timer = 0.45
+	if not decor_id.is_empty() and Meta.is_placed(decor_id):
+		var cur := Vector2i(roundi(walker.tile.x), roundi(walker.tile.y))
+		_set_walker_destination(walker, _adjacent_walkable(decor_id, cur))
+		walker.activity = "admire" if approves else "critique"
+	if not line.is_empty():
+		_remember_line(walker, line)
+		_show_cat_bubble(cat_id, line, float(walker.mood))
+	var symbol := "✨" if impact >= 3.0 else ("★" if approves else "♪")
+	var col := Color("E8A838") if impact >= 3.0 else Color("6F9E46")
+	_spawn_cat_fx(walker.node as Node2D, symbol, col, 3 if impact >= 3.0 else 2)
+
+
+func _on_pet_reaction(reaction: Dictionary) -> void:
+	if not visible:
+		return
+	var cat_id := String(reaction.get("cat_id", ""))
+	var walker := _find_walker(cat_id)
+	if walker.is_empty() or not is_instance_valid(walker.node):
+		return
+	var resp := String(reaction.get("pet_response", "purr_bliss"))
+	var affection := float(reaction.get("affection", 3.2))
+	walker.mood = clampf(maxf(float(walker.mood), affection), 0.5, 4.0)
+	walker.wants_attention = bool(reaction.get("wants_more", false))
+	if is_instance_valid(walker.badge):
+		(walker.badge as Label).visible = bool(walker.wants_attention)
+
+	if resp == "show_favorite":
+		var fav := String(reaction.get("favorite_decor", ""))
+		if not fav.is_empty() and Meta.is_placed(fav):
+			var cur := Vector2i(roundi(walker.tile.x), roundi(walker.tile.y))
+			_set_walker_destination(walker, _adjacent_walkable(fav, cur))
+			walker.activity = "admire"
+	elif resp == "call_friend":
+		var peer_id := String(reaction.get("peer_id", ""))
+		var peer := _find_walker(peer_id)
+		if not peer.is_empty():
+			var my_tile := Vector2i(roundi(walker.tile.x), roundi(walker.tile.y))
+			for shift in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				if _is_walkable(my_tile + shift):
+					_set_walker_destination(peer, my_tile + shift)
+					peer.activity = "socialize"
+					break
+	else:
+		walker.rest = 2.6
+		walker.activity = "play" if resp == "happy_hop" else "admire"
+
+	var line := String(reaction.get("line", ""))
+	if not line.is_empty():
+		_remember_line(walker, line)
+		_show_cat_bubble(cat_id, line, float(walker.mood))
+	_spawn_cat_fx(walker.node as Node2D, "♥", Color("E85D75"), 3)
+
+
+func _on_cafe_vibe(vibe: Dictionary) -> void:
+	_refresh_vibe_badge(vibe)
+
+
+func _refresh_vibe_badge(vibe: Dictionary) -> void:
+	if not is_instance_valid(_vibe_button):
+		return
+	var stars := clampf(1.0 + float(vibe.get("cozy_score", 1.5)), 1.0, 5.0)
+	_vibe_button.text = "★ %.1f" % stars
+	_vibe_button.tooltip_text = JEV_DIALOGUE.vibe_title(String(vibe.get("vibe_tag", "quiet_morning")))
+
+
+func _request_vibe_update(force: bool = false) -> void:
+	if not force and _vibe_cooldown > 0.0:
+		return
+	_vibe_cooldown = float(Config.get_value("jev_vibe_cooldown_sec"))
+	var placed: Array = []
+	for did in Meta.placed:
+		placed.append(String(did))
+	JevCafe.request_cafe_vibe({
+		"placed_ids": placed,
+		"cat_count": Meta.unlocked_cats.size(),
+	})
+
+
+func _on_vibe_badge_pressed() -> void:
+	Haptics.selection()
+	var vibe := JevCafe.last_vibe()
+	var title := JEV_DIALOGUE.vibe_title(String(vibe.get("vibe_tag", "quiet_morning")))
+	var level_txt := JEV_DIALOGUE.cozy_level_label(float(vibe.get("cozy_score", 1.5)))
+	var tip := JEV_DIALOGUE.need_tip(String(vibe.get("missing_need", "none")))
+	if not _cat_walkers.is_empty():
+		var speaker_id := String(_cat_walkers[0].id)
+		for pref in ["velvet", "mimi", "mocha"]:
+			if not _find_walker(pref).is_empty():
+				speaker_id = pref
+				break
+		var w := _find_walker(speaker_id)
+		w.hop_timer = 0.38
+		_spawn_cat_fx(w.node as Node2D, "★", Color("E8A838"), 2)
+		_show_cat_bubble(speaker_id, "%s (%s)\n%s" % [title, level_txt, tip], float(w.mood))
+	_request_vibe_update(true)
+
+
+func _cat_at(pos: Vector2) -> String:
+	var best := ""
+	var best_z := -4096
+	for w in _cat_walkers:
+		if not is_instance_valid(w.node) or not is_instance_valid(w.sprite):
+			continue
+		var root := w.node as Node2D
+		if root.z_index <= best_z:
+			continue
+		var sprite := w.sprite as Sprite2D
+		var rect: Rect2 = sprite.get_global_transform() * sprite.get_rect()
+		if rect.grow(8.0).has_point(pos):
+			best = String(w.id)
+			best_z = root.z_index
+	return best
+
+
+func _pet_cat(cat_id: String) -> void:
+	var walker := _find_walker(cat_id)
+	if walker.is_empty() or not is_instance_valid(walker.node):
+		return
+	if float(walker.pet_cd) > 0.0:
+		return
+	walker.pet_cd = float(Config.get_value("jev_pet_cooldown_sec"))
+	walker.pet_count = int(walker.pet_count) + 1
+	walker.hop_timer = 0.45
+	walker.wants_attention = false
+	if is_instance_valid(walker.badge):
+		(walker.badge as Label).visible = false
+	Haptics.selection()
+	_spawn_cat_fx(walker.node as Node2D, "♥", Color("E85D75"), 3)
+
+	var fav_placed := ""
+	for fav in JEV_DIALOGUE.cat_favorites(cat_id):
+		if Meta.is_placed(String(fav)):
+			fav_placed = String(fav)
+			break
+	var peer_id := ""
+	for other in _cat_walkers:
+		if String(other.id) != cat_id:
+			peer_id = String(other.id)
+			break
+
+	JevCafe.request_pet_reaction(cat_id, {
+		"mood": float(walker.mood),
+		"favorite_placed": fav_placed,
+		"peer_id": peer_id,
+		"peer_count": maxi(0, _cat_walkers.size() - 1),
+		"recent_lines": walker.recent_lines,
+	})
+
+
+func _remember_line(walker: Dictionary, line: String) -> void:
+	var rec: Array = walker.recent_lines
+	rec.append(line)
+	if rec.size() > 6:
+		rec.pop_front()
+
+
+func _show_cat_bubble(cat_id: String, text: String, mood: float) -> void:
+	if _cat_bubble == null or _cat_bubble_label == null:
+		return
+	var cat_info := CAFE_DATA.cat(cat_id)
+	var cat_name := tr(String(cat_info.get("name", cat_id)))
+	var mood_icon := "♥" if mood >= 3.2 else ("♪" if mood >= 2.2 else "·")
+	_cat_bubble_label.text = "%s %s\n%s" % [cat_name, mood_icon, text]
+	_cat_bubble_owner = cat_id
+	_cat_bubble_time = float(Config.get_value("jev_bubble_duration_sec"))
+	_cat_bubble.visible = true
+	if _cat_bubble_tween != null and _cat_bubble_tween.is_valid():
+		_cat_bubble_tween.kill()
+	_cat_bubble.modulate.a = 0.0
+	_cat_bubble_tween = create_tween()
+	_cat_bubble_tween.tween_property(_cat_bubble, "modulate:a", 1.0, 0.18)
+
+
+func _spawn_cat_fx(parent_node: Node2D, symbol: String, color: Color, count: int = 1) -> void:
+	if not is_instance_valid(parent_node) or not is_instance_valid(_item_layer):
+		return
+	for i in range(count):
+		var lbl := Label.new()
+		lbl.text = symbol
+		lbl.add_theme_font_size_override("font_size", 22 if count == 1 else 20)
+		lbl.add_theme_color_override("font_color", color)
+		lbl.add_theme_color_override("font_outline_color", Color("4E2F1A"))
+		lbl.add_theme_constant_override("outline_size", 4)
+		lbl.z_index = 2200
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var spread := Vector2(randf_range(-26.0, 26.0), randf_range(-58.0, -34.0))
+		lbl.position = parent_node.position + spread
+		_item_layer.add_child(lbl)
+		_fx_particles.append({
+			"node": lbl,
+			"vel": Vector2(randf_range(-12.0, 12.0), randf_range(-38.0, -24.0)),
+			"age": 0.0,
+			"life": randf_range(0.9, 1.35),
+		})
 
 
 ## Узлы предметов не пересобираются целиком: держим их по decor_id и трогаем
@@ -1156,6 +1572,13 @@ func _press(index: int, pos: Vector2) -> bool:
 		_mode = "ignore"
 		return true
 
+	var cat_hit := _cat_at(pos)
+	if not cat_hit.is_empty() and _pick_decor.is_empty():
+		_tapped_cat = cat_hit
+		_pan_start = _pan
+		_mode = "cat_tap"
+		return true
+
 	var hit := _item_at(pos)
 	if not hit.is_empty():
 		_begin_drag(hit, true, pos)
@@ -1180,6 +1603,16 @@ func _drag(index: int, pos: Vector2) -> bool:
 			_zoom = clampf(_pinch_zoom * (distance / _pinch_dist), _zoom_min(), ZOOM_MAX)
 		_pan = _touch_mid() - _pinch_focus * _zoom
 		_clamp_view()
+		return true
+
+	if _mode == "cat_tap":
+		var delta := pos - _press_pos
+		if delta.length() > TAP_SLOP:
+			_moved = true
+			_tapped_cat = ""
+			_mode = "pan"
+			_pan = _pan_start + delta
+			_clamp_view()
 		return true
 
 	if _mode == "pan":
@@ -1248,6 +1681,14 @@ func _release(index: int, pos: Vector2) -> bool:
 		_mode = ""
 		return true
 
+	if _mode == "cat_tap":
+		var cat_id := _tapped_cat
+		_tapped_cat = ""
+		_mode = ""
+		if not _moved and not cat_id.is_empty():
+			_pet_cat(cat_id)
+		return true
+
 	if _mode == "pan":
 		if not _moved:
 			_tap_floor(pos)
@@ -1285,7 +1726,10 @@ func _tap_floor(pos: Vector2) -> void:
 func _over_control(pos: Vector2) -> bool:
 	if _overlay_open():
 		return true
-	for control: Control in [_back_button, _buy_button, _action_row]:
+	var controls: Array[Control] = [_back_button, _buy_button, _action_row]
+	if is_instance_valid(_vibe_button):
+		controls.append(_vibe_button)
+	for control in controls:
 		if control.is_visible_in_tree() and control.get_global_rect().has_point(pos):
 			return true
 	return false
@@ -1449,52 +1893,144 @@ func _drop() -> void:
 ## можно дотащить мебель в дальнюю комнату без отдельной панорамы.
 func _process(delta: float) -> void:
 	_cat_walk_timer += delta
+	if _vibe_cooldown > 0.0:
+		_vibe_cooldown = maxf(0.0, _vibe_cooldown - delta)
+
+	# Плавающие частицы эмоций котов (♥, ✨, Zzz, ♪, ★).
+	for i in range(_fx_particles.size() - 1, -1, -1):
+		var fx: Dictionary = _fx_particles[i]
+		var lbl := fx.node as Label
+		if not is_instance_valid(lbl):
+			_fx_particles.remove_at(i)
+			continue
+		fx.age = float(fx.age) + delta
+		var ratio := clampf(float(fx.age) / float(fx.life), 0.0, 1.0)
+		lbl.position += (fx.vel as Vector2) * delta
+		lbl.modulate.a = 1.0 - ratio * ratio
+		if ratio >= 1.0:
+			lbl.queue_free()
+			_fx_particles.remove_at(i)
+
 	if visible and _cat_bubble_time > 0.0:
 		_cat_bubble_time = maxf(0.0, _cat_bubble_time - delta)
 		for walker in _cat_walkers:
 			if walker.id == _cat_bubble_owner and is_instance_valid(walker.node):
-				var head_offset: float = walker.node.texture.get_height() * walker.node.scale.y * _zoom * 0.5
-				var pos: Vector2 = _pan + walker.node.position * _zoom + Vector2(-_cat_bubble.size.x * 0.5, -head_offset - _cat_bubble.size.y - 8.0)
-				# Удерживаем облачко в пределах экрана, чтобы не обрезалось у краёв.
+				var sprite := walker.sprite as Sprite2D
+				var head_offset: float = sprite.texture.get_height() * CAT_BASE_SCALE.y * _zoom * 0.52
+				var pos: Vector2 = _pan + (walker.node as Node2D).position * _zoom + Vector2(-_cat_bubble.size.x * 0.5, -head_offset - _cat_bubble.size.y - 10.0)
 				var max_pos := (_viewport_size() - _cat_bubble.size - Vector2(8.0, 8.0)).max(Vector2(8.0, 8.0))
 				_cat_bubble.position = pos.clamp(Vector2(8.0, 8.0), max_pos)
 				break
 		if _cat_bubble_time <= 0.0:
 			_cat_bubble.visible = false
-	if visible and _cat_walk_timer >= 5.0:
+
+	# Запрашиваем решения по одному свободному коту за интервал — плавно и без спама.
+	var decision_interval := float(Config.get_value("jev_decision_interval_sec"))
+	if visible and not _cat_walkers.is_empty() and _cat_walk_timer >= decision_interval:
 		_cat_walk_timer = 0.0
-		for walker in _cat_walkers:
-			if walker.elapsed >= walker.duration and walker.wait <= 0.0 and float(walker.rest) <= 0.0:
-				JevCafe.decide(String(walker.id), Vector2i(roundi(walker.tile.x), roundi(walker.tile.y)), _cat_scene_objects(), _cat_places(), String(walker.personality), walker.history)
+		var n := _cat_walkers.size()
+		for offset in range(n):
+			var idx := (_cat_decision_cursor + offset) % n
+			var w := _cat_walkers[idx]
+			if (w.path as Array).is_empty() and float(w.step_t) >= 1.0 and float(w.wait) <= 0.0 and float(w.rest) <= 0.0:
+				_cat_decision_cursor = (idx + 1) % n
+				w.wait = decision_interval * 1.6
+				_request_cat_step(w)
+				break
+
 	for walker in _cat_walkers:
-		if float(walker.rest) > 0.0:
+		if not is_instance_valid(walker.node) or not is_instance_valid(walker.sprite):
+			continue
+		var root := walker.node as Node2D
+		var sprite := walker.sprite as Sprite2D
+		var badge := walker.badge as Label
+		walker.anim_phase = float(walker.anim_phase) + delta * 5.0
+		if float(walker.pet_cd) > 0.0:
+			walker.pet_cd = maxf(0.0, float(walker.pet_cd) - delta)
+
+		# Мягкое покачивание значка «погладь меня».
+		if is_instance_valid(badge) and badge.visible:
+			badge.position.y = -74.0 + sin(float(walker.anim_phase) * 1.1) * 5.0
+
+		# Подпрыгивание при поглаживании или реакции на мебель.
+		var hop_y := 0.0
+		if float(walker.hop_timer) > 0.0:
+			walker.hop_timer = maxf(0.0, float(walker.hop_timer) - delta)
+			hop_y = -absf(sin(float(walker.hop_timer) * PI / 0.22)) * 18.0
+
+		if float(walker.step_t) < 1.0:
+			walker.step_t = minf(1.0, float(walker.step_t) + delta / maxf(0.1, float(walker.step_dur)))
+			var t := float(walker.step_t)
+			var from_v := walker.step_from as Vector2
+			var to_v := walker.step_to as Vector2
+			walker.tile = from_v.lerp(to_v, t)
+			var world_pos := ISO.tile_to_screen(walker.tile.x + 0.5, walker.tile.y + 0.5)
+			var walk_bob := -absf(sin(t * PI)) * 9.0
+			root.position = world_pos
+			root.z_index = 100 + roundi(world_pos.y)
+			var screen_dir := ISO.tile_to_screen(to_v.x - from_v.x, to_v.y - from_v.y)
+			if absf(screen_dir.x) > 1.0:
+				sprite.flip_h = screen_dir.x < 0.0
+			sprite.position.y = walk_bob + hop_y
+			sprite.rotation = sin(t * PI) * 0.08 * (-1.0 if sprite.flip_h else 1.0)
+			sprite.scale = CAT_BASE_SCALE
+			if t >= 1.0:
+				var path := walker.path as Array
+				if not path.is_empty():
+					walker.step_from = walker.tile
+					walker.step_to = Vector2(path.pop_front())
+					walker.step_t = 0.0
+				else:
+					walker.rest = randf_range(3.2, 5.2)
+					walker.fx_timer = 0.35
+		elif float(walker.rest) > 0.0:
 			walker.rest = maxf(0.0, float(walker.rest) - delta)
-			var resting_node: Sprite2D = walker.node
-			var resting := String(walker.action)
-			resting_node.scale = Vector2(0.35, 0.29) if resting == "nap" else Vector2(0.35, 0.32) if resting == "sit" else Vector2(0.35, 0.35)
-			if walker.rest <= 0.0:
-				resting_node.scale = Vector2(0.35, 0.35)
-				resting_node.rotation = 0.0
-				walker.action = "wander"
-		elif walker.wait > 0.0:
-			walker.wait = maxf(0.0, walker.wait - delta)
-		elif walker.elapsed >= walker.duration and float(walker.rest) == -1.0:
-			walker.rest = 2.5
-			if String(walker.action) == "nap":
-				walker.node.rotation = -0.12
-			elif String(walker.action) == "greet":
-				walker.node.rotation = 0.12
-			elif String(walker.action) == "sit":
-				walker.node.scale = Vector2(0.35, 0.28)
-			else:
-				walker.node.rotation = 0.0
-		elif walker.elapsed < walker.duration:
-			walker.elapsed = minf(walker.duration, walker.elapsed + delta)
-			var t: float = walker.elapsed / walker.duration
-			walker.tile = walker.from.lerp(walker.to, t)
-			var node: Sprite2D = walker.node
-			node.position = ISO.tile_to_screen(walker.tile.x, walker.tile.y)
-			node.z_index = 100 + roundi(node.position.y)
+			var act := String(walker.activity)
+			var phase := float(walker.anim_phase)
+			match act:
+				"nap":
+					sprite.scale = Vector2(CAT_BASE_SCALE.x * 1.06, CAT_BASE_SCALE.y * (0.80 + sin(phase * 0.5) * 0.03))
+					sprite.rotation = -0.10
+					sprite.position.y = 4.0 + hop_y
+				"play":
+					sprite.scale = CAT_BASE_SCALE
+					sprite.rotation = sin(phase * 1.4) * 0.12
+					sprite.position.y = -absf(sin(phase * 1.2)) * 12.0 + hop_y
+				"socialize":
+					sprite.scale = CAT_BASE_SCALE
+					sprite.rotation = sin(phase * 0.9) * 0.09
+					sprite.position.y = hop_y
+				"critique", "inspect":
+					sprite.scale = CAT_BASE_SCALE
+					sprite.rotation = sin(phase * 0.7) * 0.06
+					sprite.position.y = hop_y
+				_:
+					sprite.scale = Vector2(CAT_BASE_SCALE.x, CAT_BASE_SCALE.y * (0.96 + sin(phase * 0.6) * 0.02))
+					sprite.rotation = 0.0
+					sprite.position.y = hop_y
+
+			walker.fx_timer = float(walker.fx_timer) - delta
+			if float(walker.fx_timer) <= 0.0:
+				walker.fx_timer = randf_range(1.4, 2.2)
+				match act:
+					"nap": _spawn_cat_fx(root, "Zzz", Color("8A7560"), 1)
+					"socialize": _spawn_cat_fx(root, "♥", Color("E85D75"), 1)
+					"admire": _spawn_cat_fx(root, "✨", Color("E8A838"), 1)
+					"play": _spawn_cat_fx(root, "♪", Color("6F9E46"), 1)
+					"critique": _spawn_cat_fx(root, "★", Color("E8A838"), 1)
+					"beg_treat": _spawn_cat_fx(root, "♪", Color("D97852"), 1)
+
+			if float(walker.rest) <= 0.0:
+				sprite.scale = CAT_BASE_SCALE
+				sprite.rotation = 0.0
+				sprite.position.y = 0.0
+				walker.wait = randf_range(0.6, 1.8)
+		else:
+			sprite.position.y = hop_y
+			sprite.rotation = 0.0
+			sprite.scale = CAT_BASE_SCALE
+			if float(walker.wait) > 0.0:
+				walker.wait = maxf(0.0, float(walker.wait) - delta)
 	if visible and not _touches.is_empty() and _overlay_open():
 		_cancel_gesture()
 	if not visible or _mode != "drag" or _drag_decor.is_empty() or not _moved:
@@ -1644,8 +2180,26 @@ func _zoom_at(focal: Vector2, factor: float) -> void:
 ## Перенос шлёт один сигнал, но поворот со сдвигом и пачка изменений из
 ## магазина — несколько подряд: обновляем один раз в конце кадра. Пока
 ## кофейня закрыта — не обновляем вовсе: open() сверит предметы с Meta сам.
-func _on_placement_changed(_decor_id: String) -> void:
+func _on_placement_changed(decor_id: String) -> void:
 	_queue_rebuild()
+	if not visible or decor_id.is_empty():
+		return
+	if Meta.is_placed(decor_id) and not _cat_walkers.is_empty():
+		var active_ids := _active_cat_ids()
+		var critic_id := JEV_DIALOGUE.pick_critic_cat(decor_id, active_ids)
+		var walker := _find_walker(critic_id)
+		if not walker.is_empty():
+			var cur := Vector2i(roundi(walker.tile.x), roundi(walker.tile.y))
+			_set_walker_destination(walker, _adjacent_walkable(decor_id, cur))
+			var zone := CAFE_DATA.assigned_zone(decor_id)
+			var area := Meta.decor_area(decor_id)
+			var in_zone := zone.has_area() and zone.encloses(area)
+			JevCafe.request_decor_reaction(critic_id, decor_id, "placed", {
+				"placed_count": Meta.placed_count(),
+				"in_bonus_zone": in_zone,
+				"recent_lines": walker.recent_lines,
+			})
+	_request_vibe_update(false)
 
 
 func _on_decor_changed(_item: Dictionary) -> void:

@@ -41,6 +41,7 @@ __pycache__/
 .venv/
 
 plan.md
+jev.local.cfg
 
 # Addons: godot_ai is versioned (project.godot enables the plugin and its
 # _mcp_game_helper autoload). Anything else under addons/ stays ignored.

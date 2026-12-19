@@ -1,7 +1,7 @@
 extends "res://scripts/ui/popup_base.gd"
 
-## Магазин мебели (scenes/ui/decor_shop.tscn): 2-колоночный иллюстрированный
-## каталог не купленного декора (дешёвый сверху) в стиле журнальной витрины.
+## Магазин мебели (scenes/ui/decor_shop.tscn): 2-колоночный каталог с фильтрами
+## по категориям, прогрессом коллекции, бейджами XP и бонусов.
 
 signal buy_requested(decor_id: String)
 
@@ -9,18 +9,54 @@ const DATA := preload("res://scripts/data/meta.gd")
 const COIN_ICON := preload("res://assets/ui/theme/icon_coin_main.png")
 const PLACEHOLDER_SIZE := 48
 
+const CATEGORIES := [
+	["all", "Все"],
+	["seating", "Места"],
+	["bar", "Бар"],
+	["cozy", "Уют"],
+]
+const SEATING_IDS := ["sofa", "armchair", "chair", "wicker_chair", "bench", "round_table", "terrace_table"]
+const BAR_IDS := ["counter", "espresso_machine", "display_case", "fridge", "prep_table", "oven", "shelf"]
+
 @onready var _list: VBoxContainer = %List
+@onready var _filters_row: HBoxContainer = %Filters
 var _placeholder_icons: Dictionary = {}
 var _grid: GridContainer
+var _category := "all"
+var _filter_buttons: Dictionary = {}
 
 
 func _ready() -> void:
 	super()
 	(%Close as Button).pressed.connect(close)
 	Wallet.coins_changed.connect(_on_coins_changed)
+	_build_filters()
+
+
+func _build_filters() -> void:
+	for child in _filters_row.get_children():
+		child.queue_free()
+	_filter_buttons.clear()
+	for spec: Array in CATEGORIES:
+		var key := String(spec[0])
+		var btn := Button.new()
+		btn.theme_type_variation = &"FilterChip"
+		btn.toggle_mode = true
+		btn.custom_minimum_size = Vector2(0, 42)
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.text = tr(String(spec[1]))
+		btn.pressed.connect(_select_category.bind(key))
+		_filters_row.add_child(btn)
+		_filter_buttons[key] = btn
+
+
+func _select_category(cat: String) -> void:
+	_category = cat
+	refresh()
 
 
 func open() -> void:
+	_category = "all"
 	refresh()
 	super()
 
@@ -28,6 +64,15 @@ func open() -> void:
 func refresh() -> void:
 	var coins := Wallet.coins()
 	(%Coins as Label).text = str(coins)
+	var owned_count := 0
+	for item: Dictionary in DATA.DECOR:
+		if Meta.owns_decor(String(item.get("id", ""))):
+			owned_count += 1
+	(%OwnedLabel as Label).text = tr("Куплено: %d / %d") % [owned_count, DATA.DECOR.size()]
+	for key: String in _filter_buttons:
+		var btn := _filter_buttons[key] as Button
+		btn.set_pressed_no_signal(key == _category)
+
 	_grid = null
 	for child in _list.get_children():
 		_list.remove_child(child)
@@ -35,16 +80,21 @@ func refresh() -> void:
 
 	var items: Array = []
 	for item: Dictionary in DATA.DECOR:
-		if not Meta.owns_decor(String(item.get("id", ""))):
+		var id := String(item.get("id", ""))
+		if not Meta.owns_decor(id) and _matches_category(id):
 			items.append(item)
 	items.sort_custom(_cheaper_first)
 
 	if items.is_empty():
+		var empty_card := PanelContainer.new()
+		empty_card.theme_type_variation = &"SoftCardSage"
+		_list.add_child(empty_card)
 		var all_done := Label.new()
 		all_done.theme_type_variation = &"HeaderLabel"
-		all_done.text = tr("Вся мебель куплена")
+		all_done.text = tr("Вся мебель куплена") if owned_count >= DATA.DECOR.size() else tr("В этой категории всё куплено")
 		all_done.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_list.add_child(all_done)
+		all_done.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty_card.add_child(all_done)
 	else:
 		var grid := GridContainer.new()
 		_grid = grid
@@ -57,6 +107,17 @@ func refresh() -> void:
 			grid.add_child(_decor_card(item, coins))
 	if visible:
 		_relayout.call_deferred()
+
+
+func _matches_category(decor_id: String) -> bool:
+	match _category:
+		"seating":
+			return decor_id in SEATING_IDS
+		"bar":
+			return decor_id in BAR_IDS
+		"cozy":
+			return decor_id not in SEATING_IDS and decor_id not in BAR_IDS
+	return true
 
 
 func _relayout() -> void:
@@ -86,18 +147,46 @@ func _decor_card(item: Dictionary, coins: int) -> Control:
 	var affordable := coins >= cost
 
 	var card := PanelContainer.new()
-	card.theme_type_variation = &"CafeCard" if affordable else &"CafeCardMuted"
+	card.theme_type_variation = &"SoftCard" if affordable else &"SoftCardMuted"
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 8)
 	card.add_child(col)
 
+	# Верхние бейджи: размер на полу и награда XP.
+	var meta_row := HBoxContainer.new()
+	meta_row.add_theme_constant_override("separation", 6)
+	col.add_child(meta_row)
+
+	var size_chip := PanelContainer.new()
+	size_chip.theme_type_variation = &"CreamChip"
+	meta_row.add_child(size_chip)
+	var size_lbl := Label.new()
+	size_lbl.theme_type_variation = &"HintLabel"
+	size_lbl.add_theme_font_size_override("font_size", 13)
+	size_lbl.text = "%d×%d" % [int(item.get("w", 1)), int(item.get("h", 1))]
+	size_chip.add_child(size_lbl)
+
+	var msp := Control.new()
+	msp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	meta_row.add_child(msp)
+
+	var xp_chip := PanelContainer.new()
+	xp_chip.theme_type_variation = &"HoneyChip"
+	meta_row.add_child(xp_chip)
+	var xp_lbl := Label.new()
+	xp_lbl.theme_type_variation = &"HintLabel"
+	xp_lbl.add_theme_font_size_override("font_size", 13)
+	xp_lbl.add_theme_color_override("font_color", Color("3E2414"))
+	xp_lbl.text = "+%d XP" % int(item.get("xp", 0))
+	xp_chip.add_child(xp_lbl)
+
 	var slot := PanelContainer.new()
-	slot.custom_minimum_size = Vector2(108, 108)
+	slot.custom_minimum_size = Vector2(104, 104)
 	slot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	slot.theme_type_variation = &"ItemSlot"
+	slot.theme_type_variation = &"LightWell"
 	col.add_child(slot)
 
 	var icon := TextureRect.new()
@@ -110,29 +199,23 @@ func _decor_card(item: Dictionary, coins: int) -> Control:
 
 	var title := Label.new()
 	title.theme_type_variation = &"HeaderLabel"
-	title.add_theme_font_size_override("font_size", 19)
+	title.add_theme_font_size_override("font_size", 18)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.text = tr(String(item.get("name", decor_id)))
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(title)
 
-	var meta_lbl := Label.new()
-	meta_lbl.theme_type_variation = &"HintLabel"
-	meta_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	meta_lbl.text = "%d×%d · +%d XP" % [int(item.get("w", 1)), int(item.get("h", 1)), int(item.get("xp", 0))]
-	col.add_child(meta_lbl)
-
 	var bonus_note := _bonus_note(decor_id)
 	if not bonus_note.is_empty():
 		var bonus_pill := PanelContainer.new()
-		bonus_pill.theme_type_variation = &"SagePill"
+		bonus_pill.theme_type_variation = &"SageChip"
 		col.add_child(bonus_pill)
 		var bonus_lbl := Label.new()
 		bonus_lbl.theme_type_variation = &"HintLabel"
-		bonus_lbl.add_theme_font_size_override("font_size", 14)
+		bonus_lbl.add_theme_font_size_override("font_size", 13)
 		bonus_lbl.add_theme_color_override("font_color", Color("34541C"))
 		bonus_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		bonus_lbl.text = bonus_note
+		bonus_lbl.text = "★ " + bonus_note
 		bonus_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		bonus_pill.add_child(bonus_lbl)
 
@@ -141,16 +224,42 @@ func _decor_card(item: Dictionary, coins: int) -> Control:
 	col.add_child(push)
 
 	var buy := Button.new()
-	buy.theme_type_variation = &"BuyButton"
-	buy.custom_minimum_size.y = 54
+	buy.theme_type_variation = &"CompactPrimary"
+	buy.custom_minimum_size.y = 50
 	buy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	buy.text = str(cost)
-	buy.icon = COIN_ICON
-	buy.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	buy.expand_icon = false
 	buy.disabled = not affordable
 	buy.pressed.connect(_on_buy_pressed.bind(decor_id))
 	col.add_child(buy)
+
+	# Центрируем иконку монеты вплотную к цене внутри кнопки.
+	var buy_center := CenterContainer.new()
+	buy_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	buy_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	buy.add_child(buy_center)
+
+	var buy_row := HBoxContainer.new()
+	buy_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	buy_row.add_theme_constant_override("separation", 6)
+	buy_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	buy_center.add_child(buy_row)
+
+	var coin_pic := TextureRect.new()
+	coin_pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	coin_pic.texture = COIN_ICON
+	coin_pic.custom_minimum_size = Vector2(24, 24)
+	coin_pic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	coin_pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	coin_pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	coin_pic.modulate = Color.WHITE if affordable else Color(1, 1, 1, 0.72)
+	buy_row.add_child(coin_pic)
+
+	var price_lbl := Label.new()
+	price_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	price_lbl.theme_type_variation = &"HeaderLabel"
+	price_lbl.add_theme_font_size_override("font_size", 20)
+	price_lbl.add_theme_color_override("font_color", Color("3E2414") if affordable else Color("3E2414B8"))
+	price_lbl.text = str(cost)
+	buy_row.add_child(price_lbl)
 	return card
 
 

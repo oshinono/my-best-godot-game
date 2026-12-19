@@ -1,8 +1,8 @@
 extends "res://scripts/ui/popup_base.gd"
 
-## Магазин внутриигровой валюты (scenes/ui/currency_shop.tscn) в стиле main_cafe_scene.png:
-## вывеска «Магазин», пилюли баланса, деревянный переключатель «Все / Гемы / Монеты»,
-## золотой баннер первой покупки и двухколоночная витрина пакетов.
+## Магазин внутриигровой валюты (scenes/ui/currency_shop.tscn):
+## витрина с балансом, переключатель категорий, карточка бонуса первой покупки
+## и аккуратные горизонтальные (для 1 пакета) или двухколоночные (для 2+) предложения.
 
 const ICONS := {
 	"gems": preload("res://assets/ui/theme/icon_gem_main.png"),
@@ -97,7 +97,7 @@ func _rebuild() -> void:
 		var sku := String(Config.get_value("iap_test_sku"))
 		var button := Button.new()
 		button.theme_type_variation = &"SecondaryButton"
-		button.custom_minimum_size.y = 60
+		button.custom_minimum_size.y = 56
 		button.text = tr("Тестовый SKU")
 		button.icon = ICONS["gems"]
 		button.disabled = not _pending.is_empty()
@@ -110,7 +110,7 @@ func _rebuild() -> void:
 func _add_starter_banner(bonus_gems: int, base_gems: int) -> void:
 	var panel := PanelContainer.new()
 	panel.name = "FirstPurchaseBanner"
-	panel.theme_type_variation = &"CafeCardGold"
+	panel.theme_type_variation = &"SoftCardGold"
 	%List.add_child(panel)
 
 	var col := VBoxContainer.new()
@@ -118,13 +118,13 @@ func _add_starter_banner(bonus_gems: int, base_gems: int) -> void:
 	panel.add_child(col)
 
 	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 12)
+	top.add_theme_constant_override("separation", 14)
 	col.add_child(top)
 
 	var slot := PanelContainer.new()
-	slot.custom_minimum_size = Vector2(68, 68)
+	slot.custom_minimum_size = Vector2(72, 72)
 	slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	slot.theme_type_variation = &"PortraitSlotGold"
+	slot.theme_type_variation = &"LightWellGold"
 	top.add_child(slot)
 
 	var icon := TextureRect.new()
@@ -139,6 +139,18 @@ func _add_starter_banner(bonus_gems: int, base_gems: int) -> void:
 	texts.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	texts.add_theme_constant_override("separation", 4)
 	top.add_child(texts)
+
+	var ribbon := PanelContainer.new()
+	ribbon.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	ribbon.theme_type_variation = &"HoneyChip"
+	texts.add_child(ribbon)
+
+	var ribbon_lbl := Label.new()
+	ribbon_lbl.theme_type_variation = &"HintLabel"
+	ribbon_lbl.add_theme_font_size_override("font_size", 13)
+	ribbon_lbl.add_theme_color_override("font_color", Color("3E2414"))
+	ribbon_lbl.text = "★ " + tr("Бонус новичка")
+	ribbon.add_child(ribbon_lbl)
 
 	var title := Label.new()
 	title.theme_type_variation = &"HeaderLabel"
@@ -156,7 +168,7 @@ func _add_starter_banner(bonus_gems: int, base_gems: int) -> void:
 	if base_gems > 0:
 		var cta := Button.new()
 		cta.theme_type_variation = &"SuccessButton"
-		cta.custom_minimum_size.y = 60
+		cta.custom_minimum_size.y = 58
 		cta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var price := _price_label("gems_small")
 		cta.text = "%s · %s" % [tr("+%d гемов") % (base_gems + bonus_gems), price]
@@ -172,7 +184,7 @@ func _add_section(title_key: String, kind: String, skus: Array[String], grants: 
 	%List.add_child(row)
 	for side in 2:
 		var line := ColorRect.new()
-		line.color = Color("C2855288")
+		line.color = Color("C2855270")
 		line.custom_minimum_size = Vector2(20, 2)
 		line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -180,12 +192,20 @@ func _add_section(title_key: String, kind: String, skus: Array[String], grants: 
 		if side == 0:
 			var header := Label.new()
 			header.theme_type_variation = &"HeaderLabel"
-			header.add_theme_font_size_override("font_size", 20)
+			header.add_theme_font_size_override("font_size", 19)
 			header.text = tr(title_key)
 			row.add_child(header)
 
+	# Если в секции один пакет — рисуем компактную горизонтальную карточку-строку,
+	# чтобы он не растягивался в пустой гигантский квадрат на всю ширину.
+	if skus.size() == 1:
+		var sku := skus[0]
+		var amount := int((grants.get(sku, {}) as Dictionary).get(kind, 0))
+		_add_pack_row(%List, sku, kind, amount)
+		return
+
 	var grid := GridContainer.new()
-	grid.columns = 2 if skus.size() > 1 else 1
+	grid.columns = 2
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 12)
@@ -203,21 +223,76 @@ func _add_section(title_key: String, kind: String, skus: Array[String], grants: 
 		_add_pack_card(grid, sku, kind, amount, tag)
 
 
+func _add_pack_row(parent: Control, sku: String, kind: String, amount: int) -> void:
+	var card := PanelContainer.new()
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.theme_type_variation = &"SoftCard"
+	parent.add_child(card)
+
+	var hbox := HBoxContainer.new()
+	hbox.add_theme_constant_override("separation", 14)
+	card.add_child(hbox)
+
+	var slot := PanelContainer.new()
+	slot.custom_minimum_size = Vector2(70, 70)
+	slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	slot.theme_type_variation = &"LightWellGold" if kind == "coins" else &"LightWell"
+	hbox.add_child(slot)
+
+	var icon := TextureRect.new()
+	icon.texture = ICONS[kind]
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	slot.add_child(icon)
+
+	var info := VBoxContainer.new()
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	info.add_theme_constant_override("separation", 3)
+	hbox.add_child(info)
+
+	var qty := Label.new()
+	qty.theme_type_variation = &"HeaderLabel"
+	qty.add_theme_font_size_override("font_size", 21)
+	qty.text = tr("+%d монет" if kind == "coins" else "+%d гемов") % amount
+	qty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info.add_child(qty)
+
+	var sub := Label.new()
+	sub.theme_type_variation = &"HintLabel"
+	sub.add_theme_font_size_override("font_size", 14)
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub.text = tr("Для мебели и улучшений кафе" if kind == "coins" else "Для пузырей и обновления заказов")
+	info.add_child(sub)
+
+	var buy := Button.new()
+	buy.name = "Buy_" + sku
+	buy.theme_type_variation = &"CompactPrimary"
+	buy.custom_minimum_size = Vector2(168, 52)
+	buy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	buy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	buy.text = _price_label(sku)
+	buy.disabled = not Iap.can_purchase(sku) or not _pending.is_empty()
+	buy.pressed.connect(_buy.bind(sku))
+	hbox.add_child(buy)
+
+
 func _add_pack_card(parent: Control, sku: String, kind: String, amount: int, tag: String) -> void:
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.theme_type_variation = &"PackCard"
+	card.theme_type_variation = &"SoftCard"
 	parent.add_child(card)
 
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 10)
+	col.add_theme_constant_override("separation", 8)
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
 	card.add_child(col)
 
 	if not tag.is_empty():
 		var pill := PanelContainer.new()
 		pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		pill.theme_type_variation = &"HoneyPill"
+		pill.theme_type_variation = &"HoneyChip"
 		col.add_child(pill)
 		var badge := Label.new()
 		badge.theme_type_variation = &"HintLabel"
@@ -226,9 +301,9 @@ func _add_pack_card(parent: Control, sku: String, kind: String, amount: int, tag
 		pill.add_child(badge)
 
 	var slot := PanelContainer.new()
-	slot.custom_minimum_size = Vector2(76, 76)
+	slot.custom_minimum_size = Vector2(72, 72)
 	slot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	slot.theme_type_variation = &"ItemSlot"
+	slot.theme_type_variation = &"LightWell"
 	col.add_child(slot)
 
 	var icon := TextureRect.new()
@@ -240,7 +315,7 @@ func _add_pack_card(parent: Control, sku: String, kind: String, amount: int, tag
 
 	var qty := Label.new()
 	qty.theme_type_variation = &"HeaderLabel"
-	qty.add_theme_font_size_override("font_size", 21)
+	qty.add_theme_font_size_override("font_size", 20)
 	qty.text = tr("+%d монет" if kind == "coins" else "+%d гемов") % amount
 	qty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	qty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -248,8 +323,8 @@ func _add_pack_card(parent: Control, sku: String, kind: String, amount: int, tag
 
 	var buy := Button.new()
 	buy.name = "Buy_" + sku
-	buy.theme_type_variation = &"BuyButton"
-	buy.custom_minimum_size.y = 56
+	buy.theme_type_variation = &"CompactPrimary"
+	buy.custom_minimum_size.y = 50
 	buy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	buy.text = _price_label(sku)
 	buy.disabled = not Iap.can_purchase(sku) or not _pending.is_empty()

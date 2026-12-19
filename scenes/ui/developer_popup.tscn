@@ -1,6 +1,9 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/developer_popup.gd" id="1_dev"]
+[ext_resource type="Texture2D" path="res://assets/ui/theme/icon_energy_main.png" id="2_energy"]
+[ext_resource type="Texture2D" path="res://assets/ui/theme/icon_coin_main.png" id="3_coin"]
+[ext_resource type="Texture2D" path="res://assets/ui/theme/icon_gem_main.png" id="4_gem"]
 
 [node name="DeveloperPopup" type="CanvasLayer"]
 layer = 4
@@ -87,15 +90,16 @@ theme_override_constants/separation = 12
 
 [node name="WalletCard" type="PanelContainer" parent="Safe/Center/Panel/Box/Paper/Scroll/Body"]
 layout_mode = 2
-theme_type_variation = &"CafeCard"
+theme_type_variation = &"SoftCard"
 
 [node name="Col" type="VBoxContainer" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/WalletCard"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 10
 
 [node name="WalletCaption" type="Label" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/WalletCard/Col"]
 layout_mode = 2
-theme_type_variation = &"CaptionLabel"
+theme_type_variation = &"HeaderLabel"
+theme_override_font_sizes/font_size = 18
 text = "Начисление ресурсов"
 horizontal_alignment = 1
 
@@ -105,42 +109,43 @@ theme_override_constants/separation = 8
 
 [node name="AddEnergy" type="Button" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/WalletCard/Col/WalletRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 58)
+custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_type_variation = &"PrimaryButton"
-theme_override_font_sizes/font_size = 19
-text = "+100 ⚡"
+theme_type_variation = &"CompactPrimary"
+text = "+100"
+icon = ExtResource("2_energy")
 
 [node name="AddCoins" type="Button" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/WalletCard/Col/WalletRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 58)
+custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_type_variation = &"PrimaryButton"
-theme_override_font_sizes/font_size = 19
-text = "+1000 🪙"
+theme_type_variation = &"CompactPrimary"
+text = "+1000"
+icon = ExtResource("3_coin")
 
 [node name="AddGems" type="Button" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/WalletCard/Col/WalletRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 58)
+custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_type_variation = &"PrimaryButton"
-theme_override_font_sizes/font_size = 19
-text = "+100 💎"
+theme_type_variation = &"CompactPrimary"
+text = "+100"
+icon = ExtResource("4_gem")
 
 [node name="TechCard" type="PanelContainer" parent="Safe/Center/Panel/Box/Paper/Scroll/Body"]
 layout_mode = 2
-theme_type_variation = &"CafeCard"
+theme_type_variation = &"SoftCard"
 
 [node name="Col" type="VBoxContainer" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/TechCard"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 10
 
 [node name="TechCaption" type="Label" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/TechCard/Col"]
 layout_mode = 2
-theme_type_variation = &"CaptionLabel"
+theme_type_variation = &"HeaderLabel"
+theme_override_font_sizes/font_size = 18
 text = "Техспайк: реклама и покупки"
 horizontal_alignment = 1
 
@@ -150,20 +155,18 @@ theme_override_constants/separation = 8
 
 [node name="Rewarded" type="Button" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/TechCard/Col/TechRow1"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 56)
+custom_minimum_size = Vector2(0, 50)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_type_variation = &"SecondaryButton"
-theme_override_font_sizes/font_size = 18
+theme_type_variation = &"CompactSecondary"
 text = "Реклама: rewarded"
 
 [node name="Interstitial" type="Button" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/TechCard/Col/TechRow1"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 56)
+custom_minimum_size = Vector2(0, 50)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_type_variation = &"SecondaryButton"
-theme_override_font_sizes/font_size = 18
+theme_type_variation = &"CompactSecondary"
 text = "Реклама: interstitial"
 
 [node name="TechRow2" type="HBoxContainer" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/TechCard/Col"]
@@ -172,32 +175,32 @@ theme_override_constants/separation = 8
 
 [node name="Consent" type="Button" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/TechCard/Col/TechRow2"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 56)
+custom_minimum_size = Vector2(0, 50)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_type_variation = &"SecondaryButton"
-theme_override_font_sizes/font_size = 18
+theme_type_variation = &"CompactSecondary"
 text = "Консент (UMP/ATT)"
 
-[node name="Restore" type="Button" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/TechCard/Col"]
+[node name="Restore" type="Button" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/TechCard/Col/TechRow2"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 56)
+custom_minimum_size = Vector2(0, 50)
 layout_mode = 2
-theme_type_variation = &"SecondaryButton"
-theme_override_font_sizes/font_size = 18
+size_flags_horizontal = 3
+theme_type_variation = &"CompactSecondary"
 text = "Восстановить покупки"
 
 [node name="DangerCard" type="PanelContainer" parent="Safe/Center/Panel/Box/Paper/Scroll/Body"]
 layout_mode = 2
-theme_type_variation = &"CafeCard"
+theme_type_variation = &"SoftCardMuted"
 
 [node name="Col" type="VBoxContainer" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/DangerCard"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 10
 
 [node name="DangerCaption" type="Label" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/DangerCard/Col"]
 layout_mode = 2
-theme_type_variation = &"CaptionLabel"
+theme_type_variation = &"HeaderLabel"
+theme_override_font_sizes/font_size = 18
 text = "Поле и сохранения"
 horizontal_alignment = 1
 
@@ -207,16 +210,16 @@ theme_override_constants/separation = 8
 
 [node name="SellAll" type="Button" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/DangerCard/Col/DangerRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 62)
+custom_minimum_size = Vector2(0, 54)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_type_variation = &"DangerButton"
+theme_type_variation = &"CompactDanger"
 text = "Продать всё"
 
 [node name="Reset" type="Button" parent="Safe/Center/Panel/Box/Paper/Scroll/Body/DangerCard/Col/DangerRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 62)
+custom_minimum_size = Vector2(0, 54)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_type_variation = &"DangerButton"
+theme_type_variation = &"CompactDanger"
 text = "Сброс"

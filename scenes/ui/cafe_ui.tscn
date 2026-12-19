@@ -32,53 +32,74 @@ mouse_filter = 2
 [node name="Main" type="VBoxContainer" parent="Layout/Safe"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 10
 
-[node name="TopBarPad" type="MarginContainer" parent="Layout/Safe/Main"]
+[node name="TopCluster" type="VBoxContainer" parent="Layout/Safe/Main"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/margin_left = 12
-theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 12
+theme_override_constants/separation = 8
 
-[node name="TopBar" type="PanelContainer" parent="Layout/Safe/Main/TopBarPad"]
-layout_mode = 2
-mouse_filter = 2
-theme_type_variation = &"CafeTopBar"
-
-[node name="Top" type="HBoxContainer" parent="Layout/Safe/Main/TopBarPad/TopBar"]
+[node name="Top" type="HBoxContainer" parent="Layout/Safe/Main/TopCluster"]
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 10
 
-[node name="Back" type="Button" parent="Layout/Safe/Main/TopBarPad/TopBar/Top"]
+[node name="Back" type="Button" parent="Layout/Safe/Main/TopCluster/Top"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(58, 60)
+custom_minimum_size = Vector2(56, 58)
 layout_mode = 2
 size_flags_vertical = 4
 theme_type_variation = &"BackButton"
 accessibility_name = "Назад"
 tooltip_text = "Назад"
 
-[node name="Hints" type="VBoxContainer" parent="Layout/Safe/Main/TopBarPad/TopBar/Top"]
+[node name="TopSpacer" type="Control" parent="Layout/Safe/Main/TopCluster/Top"]
 layout_mode = 2
 size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="CoinCounter" type="PanelContainer" parent="Layout/Safe/Main/TopCluster/Top"]
+custom_minimum_size = Vector2(126, 48)
+layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
-theme_override_constants/separation = 2
+theme_type_variation = &"WarmBadge"
 
-[node name="MapHint" type="Label" parent="Layout/Safe/Main/TopBarPad/TopBar/Top/Hints"]
+[node name="Row" type="HBoxContainer" parent="Layout/Safe/Main/TopCluster/Top/CoinCounter"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+alignment = 1
+
+[node name="Icon" type="TextureRect" parent="Layout/Safe/Main/TopCluster/Top/CoinCounter/Row"]
+custom_minimum_size = Vector2(26, 26)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("2_coin")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Coins" type="Label" parent="Layout/Safe/Main/TopCluster/Top/CoinCounter/Row"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"WoodLabel"
+text = "0"
 horizontal_alignment = 1
-autowrap_mode = 3
 
-[node name="RightSpacer" type="Control" parent="Layout/Safe/Main/TopBarPad/TopBar/Top"]
-custom_minimum_size = Vector2(60, 0)
+[node name="HintPill" type="PanelContainer" parent="Layout/Safe/Main/TopCluster"]
 layout_mode = 2
+size_flags_horizontal = 4
 mouse_filter = 2
+theme_type_variation = &"CafeFloatBar"
+
+[node name="MapHint" type="Label" parent="Layout/Safe/Main/TopCluster/HintPill"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"WoodLabel"
+theme_override_font_sizes/font_size = 17
+horizontal_alignment = 1
 
 [node name="Spacer" type="Control" parent="Layout/Safe/Main"]
 layout_mode = 2
@@ -90,66 +111,29 @@ layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 12
 
-[node name="Balance" type="Control" parent="Layout/Safe/Main/Actions"]
-custom_minimum_size = Vector2(144, 0)
-layout_mode = 2
-mouse_filter = 2
-
-[node name="CoinCounter" type="PanelContainer" parent="Layout/Safe/Main/Actions/Balance"]
-layout_mode = 1
-anchors_preset = 12
-anchor_top = 1.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 0
-mouse_filter = 2
-theme_type_variation = &"CoinCounter"
-
-[node name="Row" type="HBoxContainer" parent="Layout/Safe/Main/Actions/Balance/CoinCounter"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 6
-
-[node name="Icon" type="TextureRect" parent="Layout/Safe/Main/Actions/Balance/CoinCounter/Row"]
-custom_minimum_size = Vector2(28, 28)
-layout_mode = 2
-size_flags_vertical = 4
-mouse_filter = 2
-texture = ExtResource("2_coin")
-expand_mode = 1
-stretch_mode = 5
-
-[node name="Coins" type="Label" parent="Layout/Safe/Main/Actions/Balance/CoinCounter/Row"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-theme_type_variation = &"WoodLabel"
-text = "0"
-horizontal_alignment = 1
-text_overrun_behavior = 3
-
-[node name="ActionSlot" type="CenterContainer" parent="Layout/Safe/Main/Actions"]
+[node name="ActionSlot" type="HBoxContainer" parent="Layout/Safe/Main/Actions"]
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
+alignment = 1
 
 [node name="ActionRow" type="HBoxContainer" parent="Layout/Safe/Main/Actions/ActionSlot"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
-theme_override_constants/separation = 12
+size_flags_vertical = 8
+theme_override_constants/separation = 10
 
 [node name="Remove" type="Button" parent="Layout/Safe/Main/Actions/ActionSlot/ActionRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(204, 72)
+custom_minimum_size = Vector2(196, 56)
 layout_mode = 2
-theme_type_variation = &"DangerButton"
+theme_type_variation = &"CompactDanger"
 text = "В инвентарь"
 
 [node name="Shop" type="Button" parent="Layout/Safe/Main/Actions"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(124, 114)
+custom_minimum_size = Vector2(174, 62)
 layout_mode = 2
 size_flags_horizontal = 8
 size_flags_vertical = 8
@@ -158,9 +142,6 @@ accessibility_name = "Магазин мебели"
 tooltip_text = "Магазин мебели"
 text = "Мебель"
 icon = ExtResource("1_kcipb")
-icon_alignment = 1
-vertical_icon_alignment = 0
-expand_icon = true
 
 [node name="Bar" type="PanelContainer" parent="Layout"]
 unique_name_in_owner = true

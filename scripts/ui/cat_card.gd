@@ -20,17 +20,17 @@ func setup(cat: Dictionary, unlocked: bool, extra := "", selectable := false, is
 	if is_active:
 		theme_type_variation = &"CatCardRareActive" if (is_rare and unlocked) else &"CatCardActive"
 	elif not unlocked:
-		theme_type_variation = &"CafeCardMuted"
+		theme_type_variation = &"SoftCardMuted"
 	else:
 		theme_type_variation = &"CatCardRare" if is_rare else &"CatCardNormal"
 
 	var frame := %PortraitFrame as PanelContainer
 	if is_active:
-		frame.theme_type_variation = &"PortraitSlotSage"
+		frame.theme_type_variation = &"LightWellSage"
 	elif is_rare and unlocked:
-		frame.theme_type_variation = &"PortraitSlotGold"
+		frame.theme_type_variation = &"LightWellGold"
 	else:
-		frame.theme_type_variation = &"PortraitSlot"
+		frame.theme_type_variation = &"LightWell"
 
 	var cat_name := tr(String(cat.get("name", "")))
 	var portrait := %Portrait as TextureRect
@@ -51,7 +51,7 @@ func setup(cat: Dictionary, unlocked: bool, extra := "", selectable := false, is
 	(%Stars as Label).text = "★".repeat(DATA.rarity_stars(rarity))
 
 	var status_pill := %StatusPill as PanelContainer
-	status_pill.theme_type_variation = &"HoneyPill" if (is_rare and unlocked) else &"CreamPill"
+	status_pill.theme_type_variation = &"HoneyChip" if (is_rare and unlocked) else &"CreamChip"
 	(%Status as Label).text = "%s · %s%s" % [
 		tr(DATA.rarity_name(rarity)),
 		tr("В кафе") if unlocked else tr(Meta.cat_status(cat)),

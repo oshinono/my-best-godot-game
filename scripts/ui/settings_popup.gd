@@ -1,10 +1,12 @@
 extends "res://scripts/ui/popup_base.gd"
 
-## Настройки: язык, вибрация (шалфейный/кремовый переключатель), повтор обучения
-## и вход в меню разработчика (🔧, только в dev-режиме).
+## Настройки: аккуратные карточки параметров — язык, компактный тумблер вибрации,
+## повтор обучения, сводка кофейни и кнопка разработчика (только в dev-режиме).
 
 signal dev_tools_requested
 signal tour_requested
+
+const DATA := preload("res://scripts/data/meta.gd")
 
 const LOCALES := [
 	["ru", "Русский"],
@@ -87,8 +89,13 @@ func _refresh_labels() -> void:
 	sound.text = _toggle_text("Звук", sound.button_pressed)
 	var vib := %Vibration as Button
 	vib.set_pressed_no_signal(Haptics.enabled)
-	vib.text = _toggle_text("Вибрация", Haptics.enabled)
-	vib.theme_type_variation = &"SuccessButton" if Haptics.enabled else &"SecondaryButton"
+	vib.text = tr("Вкл") if Haptics.enabled else tr("Выкл")
+	vib.theme_type_variation = &"CompactSuccess" if Haptics.enabled else &"CompactSecondary"
+	(%Summary as Label).text = "%s · %s · %s" % [
+		tr("Ур. %d") % Progress.level,
+		tr("Коты: %d / %d") % [Meta.cat_count(), DATA.CATS.size()],
+		tr("Мебель: %d / %d") % [Meta.owned_decor.size(), DATA.DECOR.size()],
+	]
 
 
 func _toggle_text(label_text: String, value: bool) -> String:
