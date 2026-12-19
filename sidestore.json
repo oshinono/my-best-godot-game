@@ -29,6 +29,15 @@
       },
       "versions": [
         {
+          "version": "1.0.36",
+          "buildVersion": "36",
+          "date": "2026-12-19T10:32:30Z",
+          "localizedDescription": "Build #36 (956d4f0): Redesign secondary UI screens, upgrade Jev AI café, and add SideStore source",
+          "downloadURL": "https://github.com/oshinono/my-best-godot-game/releases/download/ios-build-50476460785/SweetieCatsCafe.ipa",
+          "size": 43725643,
+          "minOSVersion": "15.0"
+        },
+        {
           "version": "1.0.0",
           "buildVersion": "1",
           "date": "2026-12-18T19:54:55Z",
@@ -38,11 +47,11 @@
           "minOSVersion": "15.0"
         }
       ],
-      "version": "1.0.0",
-      "versionDate": "2026-12-18T19:54:55Z",
-      "versionDescription": "Initial SideStore source build (next push updates automatically via iOS CI).",
-      "downloadURL": "https://github.com/oshinono/my-best-godot-game/releases/download/ios-build-50375015542/SweetieCatsCafe.ipa",
-      "size": 43637068
+      "version": "1.0.36",
+      "versionDate": "2026-12-19T10:32:30Z",
+      "versionDescription": "Build #36 (956d4f0): Redesign secondary UI screens, upgrade Jev AI café, and add SideStore source",
+      "downloadURL": "https://github.com/oshinono/my-best-godot-game/releases/download/ios-build-50476460785/SweetieCatsCafe.ipa",
+      "size": 43725643
     }
   ],
   "news": []

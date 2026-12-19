@@ -206,7 +206,8 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git fetch origin main
-          git checkout -B main origin/main
+          # Сбрасываем локальные правки отслеживаемых файлов (например *.import после Godot --import).
+          git checkout -f -B main origin/main
           python3 tools/update_sidestore_source.py \
             --source sidestore.json \
             --version "$IPA_SHORT_VERSION" \
@@ -217,6 +218,6 @@ jobs:
           git add sidestore.json
           if ! git diff --cached --quiet; then
             git commit -m "chore: update sidestore.json to v${IPA_SHORT_VERSION} [skip ci]"
-            git pull --rebase origin main
+            git pull --rebase --autostash origin main
             git push origin main
           fi
