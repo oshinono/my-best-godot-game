@@ -29,6 +29,15 @@
       },
       "versions": [
         {
+          "version": "1.0.38",
+          "buildVersion": "38",
+          "date": "2026-12-19T11:43:21Z",
+          "localizedDescription": "Build #38 (31f8c8d): ui + jev updates",
+          "downloadURL": "https://github.com/oshinono/my-best-godot-game/releases/download/ios-build-50482978298/SweetieCatsCafe.ipa",
+          "size": 43739269,
+          "minOSVersion": "15.0"
+        },
+        {
           "version": "1.0.37",
           "buildVersion": "37",
           "date": "2026-12-19T10:49:20Z",
@@ -56,11 +65,11 @@
           "minOSVersion": "15.0"
         }
       ],
-      "version": "1.0.37",
-      "versionDate": "2026-12-19T10:49:20Z",
-      "versionDescription": "Build #37 (6f9bc3c): Enable rebuilt iOS Haptics xcframework plugin",
-      "downloadURL": "https://github.com/oshinono/my-best-godot-game/releases/download/ios-build-50477893254/SweetieCatsCafe.ipa",
-      "size": 43728109
+      "version": "1.0.38",
+      "versionDate": "2026-12-19T11:43:21Z",
+      "versionDescription": "Build #38 (31f8c8d): ui + jev updates",
+      "downloadURL": "https://github.com/oshinono/my-best-godot-game/releases/download/ios-build-50482978298/SweetieCatsCafe.ipa",
+      "size": 43739269
     }
   ],
   "news": []
