@@ -29,6 +29,15 @@
       },
       "versions": [
         {
+          "version": "1.0.39",
+          "buildVersion": "39",
+          "date": "2026-12-19T12:13:30Z",
+          "localizedDescription": "Build #39 (5e9046f): Add multi-turn two-cat dialogues and extend cat rest duration in cafe",
+          "downloadURL": "https://github.com/oshinono/my-best-godot-game/releases/download/ios-build-50485712796/SweetieCatsCafe.ipa",
+          "size": 43753512,
+          "minOSVersion": "15.0"
+        },
+        {
           "version": "1.0.38",
           "buildVersion": "38",
           "date": "2026-12-19T11:43:21Z",
@@ -65,11 +74,11 @@
           "minOSVersion": "15.0"
         }
       ],
-      "version": "1.0.38",
-      "versionDate": "2026-12-19T11:43:21Z",
-      "versionDescription": "Build #38 (31f8c8d): ui + jev updates",
-      "downloadURL": "https://github.com/oshinono/my-best-godot-game/releases/download/ios-build-50482978298/SweetieCatsCafe.ipa",
-      "size": 43739269
+      "version": "1.0.39",
+      "versionDate": "2026-12-19T12:13:30Z",
+      "versionDescription": "Build #39 (5e9046f): Add multi-turn two-cat dialogues and extend cat rest duration in cafe",
+      "downloadURL": "https://github.com/oshinono/my-best-godot-game/releases/download/ios-build-50485712796/SweetieCatsCafe.ipa",
+      "size": 43753512
     }
   ],
   "news": []
